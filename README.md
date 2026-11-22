@@ -1,4 +1,4 @@
-# MoonTrail for MoonShine
+# MoonTrail
 
 <p align="center">
   <img src="resources/assets/moontrail-logo.svg" alt="MoonTrail logo" width="220" height="220"/>
@@ -20,9 +20,9 @@
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
 </p>
 
-**Short description:** Advanced logging for MoonShine with change history, visual diff, model versioning, and safe rollback.
+**Short description:** Advanced logging for Laravel apps with change history, visual diff, model versioning, and safe rollback — MoonShine, Livewire, or headless UI.
 
-**Full description:** MoonTrail is a complete logging and audit layer for MoonShine admin panels. It provides structured activity history, side-by-side field diff, snapshot-based model versioning, and transactional rollback with audit traceability. Supports hybrid logging: Spatie Activity Log, native database logger, or a custom implementation via contract.
+**Full description:** MoonTrail is a complete logging and audit layer for Laravel applications with first-class MoonShine admin integration. It provides structured activity history, side-by-side field diff, snapshot-based model versioning, and transactional rollback with audit traceability. Three UI adapters: MoonShine admin panel, standalone Livewire components, or headless (programmatic API only). Supports hybrid logging: Spatie Activity Log, native database logger, or a custom implementation via contract.
 
 > This release uses **strict breaking rename**:
 > use only `MoonShine\\MoonTrail\\*`, `moontrail` config key/file, and `moontrail:*` commands.
@@ -38,19 +38,21 @@ composer require tikhomirov/moontrail
 php artisan migrate
 ```
 
-2. Add trait to model:
+2. Pick a UI adapter in `config/moontrail.php` (`ui_adapter`: `headless`, `moonshine` or `livewire`) — see [UI Adapters](#ui-adapters).
+
+3. Add trait to model:
 
 ```php
 use MoonShine\MoonTrail\Traits\HasMoonTrail;
 ```
 
-3. Add history tab to resource:
+4. Add history tab to resource (MoonShine adapter only):
 
 ```php
 use MoonShine\MoonTrail\Traits\WithMoonTrailTab;
 ```
 
-4. Optional installer:
+5. Optional installer (publishes config + migrations, asks for UI/logger):
 
 ```bash
 php artisan moontrail:install
@@ -69,18 +71,26 @@ composer require tikhomirov/moontrail
 php artisan migrate
 ```
 
-2. Choose trait:
+2. Choose UI adapter in `config/moontrail.php`:
+
+- `headless` — no UI, programmatic API only (default)
+- `moonshine` — MoonShine admin UI, pages, routes, rollback controls
+- `livewire` — standalone Livewire components
+
+See [UI Adapters](#ui-adapters).
+
+3. Choose trait:
 
 - `HasMoonTrail` (requires Spatie)
 - `HasMoonTrailVersioning` (Spatie not required)
 
-3. Add history tab to your MoonShine resource:
+4. Add history tab to your MoonShine resource (MoonShine adapter only):
 
 ```php
 use MoonShine\MoonTrail\Traits\WithMoonTrailTab;
 ```
 
-4. Optional setup wizard:
+5. Optional installer (publishes config and migrations only):
 
 ```bash
 php artisan moontrail:install
@@ -96,14 +106,14 @@ php artisan moontrail:install
 | **Model Versioning** | Automatic full-attribute snapshots on every create, update, delete, and restore |
 | **Transactional Rollback** | Restore any model to a previous version with row-level locking and validation |
 | **IDOR & Policy Protection** | Secure access: Gate & policy checks (`view`, `viewAny`, `update`) on subject models before serving diffs or details |
-| **Storage-Level Masking** | Sensitive data configured in `moontrail.sensitive.hide` masked pre-storage in both activity logs and version snapshots |
+| **Storage-Level Masking** | Sensitive data configured in `moontrail.ui.hidden_fields` / `moontrail.ui.masked_fields` masked pre-storage in both activity logs and version snapshots |
 | **Octane & Worker Safe** | `MoonTrailObserver::withoutTracking()` for leak-free, scoped execution in long-running processes |
 | **Timeline Component** | Chronological history with dates, authors, event badges, and inline diff |
 | **Rollback Confirmation** | Alpine.js modal with snapshot timestamp and warnings before destructive actions |
 | **Rollback Authorization** | Secure-by-default: rollback requires explicit opt-in via model method or Laravel policy |
 | **Activity Log Resource** | Global MoonShine resource with filters, search, and paginated log browsing |
 | **Auto-Tracking** | Track third-party models (e.g. `MoonshineUser`) via config — no trait needed |
-| **Menu Integration** | `MoonTrailMenuItem::make()` with customizable default state (`menu_default_open`) and `localStorage` persistence |
+| **Menu Integration** | `MoonTrailMenuItem::make()` with customizable default state (`menu.default_open`) and `localStorage` persistence |
 | **Safe Chunked Pruning** | `moontrail:prune` deletes records in batches of 1,000 to prevent database table locks on large datasets |
 | **Extensible** | Swap DiffRenderer, VersionManager, RollbackStrategy, ActivityFormatter via IoC |
 | **Localized** | English and Russian translations included |
@@ -149,6 +159,45 @@ Choose backend by operational needs:
 - `auto`:
   - resolves to `spatie` when installed, otherwise `database`;
   - boot log makes the final resolution explicit.
+
+---
+
+## UI Adapters
+
+MoonTrail ships three interchangeable UI adapters configured via the `ui_adapter` key in `config/moontrail.php`:
+
+| Adapter | Value | Provides | Requires |
+|---|---|---|---|
+| Headless | `headless` | Nothing visual — versioning, logging, rollback and programmatic API only. Default. | — |
+| MoonShine | `moonshine` | Activity Log resource and pages, history tab (`WithMoonTrailTab`), rollback UI, HTTP endpoints, menu item | `moonshine/moonshine` |
+| Livewire | `livewire` | Standalone Livewire components: `moontrail-index`, `moontrail-timeline`, `moontrail-timeline-modal`, `moontrail-diff-modal`, `moontrail-detail-modal` | `livewire/livewire` |
+
+Behavior per adapter:
+
+- **Routes and rollback/diff endpoints are registered only in the `moonshine` adapter** (they depend on `moonshine.*` config for prefix and middleware). See [HTTP Endpoints](#http-endpoints).
+- The `WithMoonTrailTab` trait and `ActivityTimeline` MoonShine component only make sense in the `moonshine` adapter — they push MoonShine components to a MoonShine resource detail page.
+- `headless` is for API-only usage: keep `HasMoonTrailVersioning`/`HasMoonTrail` on models and use the [Programmatic API](#programmatic-api).
+- In `livewire` mode, mount the registered components in your own Blade views. The Livewire index supports `showKpi`, `onlyLogName` and `attributeColumns` — see [Isolated logs](#isolated-logs).
+
+### Choosing an adapter
+
+```bash
+php artisan moontrail:install            # asks for UI adapter and logger
+php artisan moontrail:install --ui=moonshine --logger=database
+```
+
+Or set it directly in `config/moontrail.php`:
+
+```php
+'ui_adapter' => 'moonshine', // headless | moonshine | livewire
+```
+
+> **Legacy published configs:** configs published before the adapter split have no `ui_adapter` key.
+> If MoonShine is installed, MoonTrail keeps the old behaviour and runs as `moonshine`;
+> otherwise it falls back to `headless`. Add the `ui_adapter` key explicitly to control this.
+
+> **Changing `ui_adapter`** affects which views and routes are registered. Clear caches after changing it:
+> `php artisan optimize:clear`.
 
 ---
 
@@ -307,6 +356,10 @@ content: [
 
 If these paths are missing, UI elements (badges, sections, timeline, diff table) may render without proper styling.
 
+> With a path repository (`"tikhomirov/moontrail": "@dev"` → `../moontrail`), Composer
+> symlinks the package into `vendor/tikhomirov/moontrail`, so the same `content` paths
+> apply unchanged.
+
 ---
 
 ## Installation
@@ -318,6 +371,26 @@ php artisan migrate
 
 The package auto-discovers via Laravel's package discovery. No manual provider registration needed.
 
+### Migrations
+
+`php artisan migrate` is enough: the package registers its migrations via `loadMigrationsFrom`, so they run straight from the package `database/migrations` directory. Two tables are involved:
+
+| Table | Created by | Needed when |
+|---|---|---|
+| `model_versions` | `2024_01_01_000001_create_model_versions_table.php` | Always (versioning/rollback) |
+| `moontrail_activity_log` | `2024_01_01_000002_create_moontrail_activity_log_table.php` + two follow-up migrations (schema alignment, index optimization) | Only for the `database` logger (`activity_logger=database`) |
+
+Key `model_versions` columns (useful when debugging the history/diff chain): `versionable_type`/`versionable_id` (polymorphic link to the model), `version` (per-record number), `snapshot` (full attribute JSON), `activity_id` (nullable link to the matching activity row — initial versions may have none), `event`, `is_rollback`, `rollback_to_version`, `author` morphs.
+
+If you prefer to keep migrations in your app's `database/migrations` (for review or custom edits), publish them instead:
+
+```bash
+php artisan vendor:publish --tag=moontrail-versions
+php artisan migrate
+```
+
+> **Note:** package migrations run from the package directory until you publish copies with the same file names; published copies then take precedence. Do not publish and modify copies unless you intend to own them — after publishing, upgrades of migration files must be merged manually.
+
 ## Rebranding Migration Notes
 
 If you are upgrading from the original `tikhomirov/moon-trail` coordinates:
@@ -328,41 +401,31 @@ If you are upgrading from the original `tikhomirov/moon-trail` coordinates:
 
 See the CHANGELOG for migration details.
 
-### Installation Wizard (recommended)
+### Installation Wizard
 
 ```bash
 php artisan moontrail:install
 ```
 
-Wizard can:
-- check environment (MoonShine + DB connection);
-- publish config/views/lang/assets;
-- run migrations;
-- select tracked models and update `auto_track_models` + `tracked_models`;
-- print safe instructions for adding `WithMoonTrailTab` to selected resources.
+The wizard asks for a UI adapter and an activity logger, then:
+
+- publishes `config/moontrail.php` (skips it if the file already exists — in that case it prints a reminder to set `ui_adapter` and `activity_logger` manually);
+- copies package migrations to `database/migrations/`: `model_versions` always, the `moontrail_activity_log` migrations only when you pick the `database` logger.
+
+What the wizard deliberately does **not** do:
+
+- it does **not** run migrations (run `php artisan migrate` yourself as a separate deployment step);
+- it does **not** modify application code (no model/resource patching);
+- it does **not** publish views, lang files or assets (use `vendor:publish` tags below).
 
 Flags:
 
 ```bash
-# force vendor:publish overwrite
-php artisan moontrail:install --force
-
-# safe mode (default): no PHP file modifications
-php artisan moontrail:install --safe=true
-
-# enable auto-patch mode for resources (asks explicit confirmation)
-php artisan moontrail:install --auto-patch
-
-# non-interactive mode (uses installer.non_interactive config defaults)
-php artisan moontrail:install --no-interaction
+php artisan moontrail:install --ui=moonshine   # headless | moonshine | livewire
+php artisan moontrail:install --logger=database # spatie | database | none
 ```
 
-> **Production environments:** the installer detects `APP_ENV=production` and asks for
-> explicit confirmation before running migrations or patching resources.
-> Pass `--no-interaction` to suppress all prompts (ensure config defaults are correct first).
->
-> **Missing config:** if `config/moontrail.php` is not published yet, the installer will
-> offer to publish it automatically before proceeding.
+Preconditions enforced by the installer: `moonshine/moonshine` must be installed before choosing the `moonshine` UI, `livewire/livewire` before the `livewire` UI, and `spatie/laravel-activitylog` before the `spatie` logger.
 
 ### Publish Assets (optional)
 
@@ -372,28 +435,31 @@ php artisan vendor:publish --tag=moontrail-config
 
 # Blade views (for customization)
 php artisan vendor:publish --tag=moontrail-views
-```
-
-> The tag publishes two view namespaces: `moontrail` (adapter-agnostic views and
-> Livewire UI) into `resources/views/vendor/moontrail`, and `moontrail-moonshine`
-> (MoonShine UI, requires `moonshine/moonshine`) into
-> `resources/views/vendor/moontrail-moonshine`.
 
 # Translations
 php artisan vendor:publish --tag=moontrail-lang
 
-# Package CSS assets (fallback styles for detail/timeline/diff)
+# Package CSS assets (stylesheet linked by the MoonShine adapter pages)
 php artisan vendor:publish --tag=moontrail-assets
 ```
+
+> The `moontrail-views` tag publishes two view namespaces: `moontrail` (adapter-agnostic
+> views and Livewire UI) into `resources/views/vendor/moontrail`, and `moontrail-moonshine`
+> (MoonShine UI, requires `moonshine/moonshine`) into
+> `resources/views/vendor/moontrail-moonshine`.
 
 > **Note:** If you publish views with `--tag=moontrail-views`, you must re-publish after
 > upgrading the package to pick up any changes to the bundled templates.
 > Alternatively, delete the published copies to fall back to the package originals.
+> The same applies to published CSS assets (`--tag=moontrail-assets --force` to overwrite).
+
+> The `moontrail-assets` tag copies `moontrail.css` and the logo to `public/vendor/moontrail`.
+> The MoonShine adapter pages always link this stylesheet — publish the assets (or serve
+> the file yourself), otherwise those pages render unstyled.
 
 > **After publishing config or views in production**, clear the application cache:
 > ```bash
-> php artisan config:clear
-> php artisan view:clear
+> php artisan optimize:clear
 > ```
 
 ---
@@ -414,12 +480,15 @@ class Post extends Model
 ```
 
 This enables:
-- Automatic activity logging (via Spatie or native logger)
+- Activity logging: `HasMoonTrail` wires Spatie's `LogsActivity` options (below) and MoonTrail's own observer, which writes activity through the configured backend — see [Choosing Activity Logger](#choosing-activity-logger)
 - Version snapshots on every model event
 - Rollback support (disabled by default — see [Enabling Rollback](#enabling-rollback))
 
-**Without Spatie dependency:** use `HasMoonTrailVersioning` instead of `HasMoonTrail`.
-`HasMoonTrailActivity` requires `spatie/laravel-activitylog` and will throw if Spatie is not installed.
+**Trait choice rule:** `HasMoonTrail` composes `HasMoonTrailActivity`, which hard-depends
+on the `spatie/laravel-activitylog` package and throws at boot when it is missing —
+independently of the `activity_logger` value. If Spatie is not installed, use
+`HasMoonTrailVersioning`: it registers the same observer and works with every logging
+backend, including `database`.
 
 ```php
 use MoonShine\MoonTrail\Traits\HasMoonTrailVersioning;
@@ -442,6 +511,11 @@ class PostResource extends ModelResource
 }
 ```
 
+> This trait pushes a MoonShine `Tabs` component to the resource detail page, so it only
+> works in the `moonshine` UI adapter. In `headless`/`livewire` adapters use the
+> Livewire components instead — see [UI Adapters](#ui-adapters).
+> Customize the tab via `activityTabLabel()`, `activityTabLimit()`, `activityTabShowRollback()`.
+
 ### Step 3: Add Activity Log to the Menu
 
 In your `MoonShineLayout`:
@@ -461,6 +535,13 @@ protected function menu(): array
 The `MoonTrailMenuItem` reads the icon and resource class from config automatically.
 
 **That's it.** Every create, update, and delete on your model is now tracked with full versioning, visual diff, and rollback.
+
+### Verify the Installation
+
+1. `php artisan route:list --name=moontrail` — the two `admin/moontrail/*` routes exist (MoonShine adapter).
+2. Open the Activity Log page via the admin menu (`MoonTrailMenuItem`).
+3. Create or update a tracked model, then confirm a `model_versions` row appears (`versionable_type`, `snapshot`) and the history tab shows the entry.
+4. Nothing logged? Check the trait is on the model, `versioning.enabled`, and the resolved logger — see [Mode → Requirements Matrix](#mode--requirements-matrix) and the log line about resolved driver.
 
 ---
 
@@ -579,6 +660,23 @@ restoring the initial create state, which is always available.
 
 ---
 
+## HTTP Endpoints
+
+Two package routes exist, registered **only in the `moonshine` UI adapter**. The prefix
+follows your MoonShine prefix (default `admin`) and both routes inherit MoonShine
+middleware + auth middleware:
+
+| Method | URL (default prefix) | Purpose |
+|---|---|---|
+| `POST` | `/admin/moontrail/rollback` | Executes rollback (route name `moonshine.moontrail.rollback`) |
+| `GET` | `/admin/moontrail/{activity}/diff` | Returns JSON `{html, event}` with rendered diff for an activity record (route name `moonshine.moontrail.diff`) |
+
+These URLs are used by the timeline UI (diff fetch and rollback form). A 404 here usually
+means the routes were not registered — check `ui_adapter` (see
+[UI Adapters](#ui-adapters)) and run `php artisan route:list --name=moontrail`.
+
+---
+
 ## Configuration
 
 After publishing (`vendor:publish --tag=moontrail-config`):
@@ -587,6 +685,22 @@ After publishing (`vendor:publish --tag=moontrail-config`):
 // config/moontrail.php
 
 return [
+    // Which UI to load: 'headless' | 'moonshine' | 'livewire' — see UI Adapters.
+    'ui_adapter' => 'headless',
+
+    // Activity backend: 'auto' | 'spatie' | 'database' | 'none' | 'custom'
+    // (env var MOONTRAIL_LOGGER) — see Choosing Activity Logger.
+    'activity_logger' => env('MOONTRAIL_LOGGER', 'auto'),
+
+    // log_name values kept out of the general history, its filter and KPI totals.
+    'isolated_log_names' => [],
+
+    // Eloquent model used by the read-path when activity_logger is 'custom'.
+    'activity_model' => \MoonShine\MoonTrail\Models\MoonTrailActivity::class,
+
+    // true: observer exceptions are swallowed; false (default): reported via report().
+    'silent_failures' => false,
+
     'versioning' => [
         'enabled'           => true,
         'max_versions'      => 50,              // 0 = unlimited
@@ -600,6 +714,12 @@ return [
         // When true, rollback without any validation rules is denied.
         // When false (default), rollback without rules proceeds without validation.
         'require_rules' => false,
+    ],
+
+    'pruning' => [
+        'enabled'        => true,
+        'retention_days' => 90,
+        'schedule'       => 'daily',
     ],
 
     'ui' => [
@@ -618,12 +738,48 @@ return [
         'menu_icon' => 'clock',
     ],
 
-    // Track models without adding the HasMoonTrail trait
+    // Track models without adding the HasMoonTrail trait.
     'auto_track_models' => [
         // \MoonShine\Laravel\Models\MoonshineUser::class,
     ],
+
+    // Whether auto-tracked models also write activity rows (not only versions).
+    'auto_track' => [
+        'log_to_activity' => true,
+    ],
+
+    // Models shown as sub-items in the Activity Log menu group.
+    'tracked_models' => [
+        // \App\Models\Post::class,
+        // \App\Models\User::class,
+    ],
+
+    'menu' => [
+        // false — completely hides the menu item.
+        'enabled'        => true,
+        // Override the default menu group/item label.
+        'label'          => null,
+        // Show the "All" link (unfiltered view); false + no tracked models hides the item.
+        'show_all_item'  => true,
+        // false — collapse sub-items into a single top-level item.
+        'show_children'  => true,
+        // Whether the menu group is open by default.
+        'default_open'   => false,
+        // Models to hide from sub-items (even if listed in tracked_models).
+        'exclude_models' => [],
+    ],
+
+    // Defaults for the moontrail:install wizard.
+    'installer' => [
+        'safe_mode_default' => true,
+        'default_models'    => [/* ... */],
+        'non_interactive'   => [/* ... */],
+    ],
 ];
 ```
+
+> The full annotated config with every option lives in `config/moontrail.php` of the
+> package; the sample above lists the keys that matter most for integration.
 
 ### Isolated logs
 
@@ -661,6 +817,20 @@ MoonTrail supports multiple logging backends. Set the `activity_logger` option i
 | `custom` | Bring your own logger/query implementations |
 | `none` | Disable activity logging (versioning still works) |
 | `auto` | Runtime switch: `spatie` if available, otherwise `database` |
+
+### Mode → Requirements Matrix
+
+| Mode | Hard requirements | Writes to | Reads from | If requirement is missing |
+|---|---|---|---|---|
+| `auto` | Nothing required. Resolves to `spatie` if `spatie/laravel-activitylog` is installed, otherwise `database` | Spatie `activity_log` or `moontrail_activity_log` | Same table as writes | — |
+| `spatie` | `spatie/laravel-activitylog` installed + its `activity_log` table migrated | Spatie `activity_log` | Spatie `activity_log` | Runtime error when the logger or query is resolved |
+| `database` | MoonTrail migrations (incl. `moontrail_activity_log`) migrated | `moontrail_activity_log` | `moontrail_activity_log` | `no such table: moontrail_activity_log` at runtime |
+| `custom` | Container bindings for `ActivityLoggerContract` **and** `ActivityQueryContract` | Your implementation | Your implementation | Boot-time exception listing the missing binding |
+| `none` | Nothing | Nothing (versioning still works) | Empty result sets | — |
+
+> Mismatch symptoms: `spatie`/`auto` with Spatie absent → trait error
+> `HasMoonTrailActivity requires spatie/laravel-activitylog` (see
+> [Troubleshooting](#troubleshooting)); `database` without migrations → missing table.
 
 ### Decision Guide
 
@@ -718,16 +888,24 @@ Rollback restores only fields listed in the model's `$fillable` array. If `$fill
 
 | Option | Default | Description |
 |---|---|---|
+| `ui_adapter` | `headless` | UI layer to load: `headless`, `moonshine` or `livewire` |
+| `activity_logger` | `auto` | Activity backend: `auto`, `spatie`, `database`, `none`, `custom` |
 | `versioning.max_versions` | `50` | Max snapshots per model instance. `0` = unlimited |
 | `versioning.overflow_strategy` | `delete_oldest` | What to do when limit reached: `delete_oldest` or `prevent` |
 | `rollback.validate` | `true` | Validate snapshot against rules before restoring |
 | `rollback.require_rules` | `false` | When `true`, rollback without explicit rules is denied |
+| `pruning.retention_days` | `90` | Default age threshold for `moontrail:prune` when `--days` is not passed |
+| `silent_failures` | `false` | `true`: observer exceptions swallowed; `false`: reported via `report()` |
 | `ui.warn_if_tailwind_missing` | `true` | Logs a warning if host Tailwind config is missing package `content` paths |
-| `ui.hidden_fields` | `[password, ...]` | Fields hidden from diff globally |
+| `ui.hidden_fields` | `[password, ...]` | Fields hidden from diff globally (stripped before storage) |
 | `ui.masked_fields` | `[password, ..., token]` | Fields shown in diff as masked placeholders |
+| `isolated_log_names` | `[]` | `log_name` values excluded from general history, filter and KPI totals |
 | `filter_options.cache.enabled` | `false` | Cache distinct-based filter options (`database_distinct` only) |
 | `filter_options.cache.ttl` | `60` | Cache TTL in seconds for filter options |
 | `auto_track_models` | `[]` | Models tracked automatically without the trait |
+| `auto_track.log_to_activity` | `true` | `false`: auto-tracked models write versions only, no activity rows |
+| `tracked_models` | `[]` | Models shown as Activity Log menu sub-items (also auto-tracked) |
+| `menu.enabled` / `menu.default_open` | `true` / `false` | Menu item visibility and initial group state |
 
 ---
 
@@ -767,6 +945,33 @@ For third-party models you cannot modify (e.g. `MoonshineUser`), use the config:
 ```
 
 The package attaches its observer at boot time — no trait or code changes needed.
+
+Models listed in `tracked_models` also get the observer attached (merged with
+`auto_track_models`) **and** appear as sub-items of the Activity Log menu group, each with
+a filtered view showing only that model's activity.
+
+Models that already use `HasMoonTrail` are skipped by auto-tracking, because the trait
+attaches the observer itself.
+
+---
+
+## Menu Configuration
+
+The Activity Log menu item/group is controlled by the `menu` block in `config/moontrail.php`
+(see [Configuration](#configuration)). The menu item itself is added with
+`MoonTrailMenuItem::make()` in your `MoonShineLayout` menu:
+
+| Option | Default | Effect |
+|---|---|---|
+| `menu.enabled` | `true` | `false` hides the menu item completely |
+| `menu.label` | `null` | Overrides the default group/item label |
+| `menu.show_all_item` | `true` | Shows the unfiltered "All" link; `false` + no tracked models hides the item entirely |
+| `menu.show_children` | `true` | `false` collapses sub-items into a single top-level item |
+| `menu.default_open` | `false` | Whether the group is open by default (state persists in `localStorage`) |
+| `menu.exclude_models` | `[]` | Models hidden from sub-items even if listed in `tracked_models` |
+
+Sub-items come from `auto_track_models` + `tracked_models`. The resource class, icon and
+menu registration come from the `resource` block (`class`, `menu_icon`, `in_menu`).
 
 ---
 
@@ -942,7 +1147,7 @@ $user = MoonTrailObserver::withoutTracking(function () {
 
 - All package routes are protected by MoonShine's authentication and session middleware.
 - IDOR protection: diff endpoints and activity views check Laravel Gates/Policies (`view`, `viewAny`) for the underlying model.
-- Storage-level sanitization: sensitive fields configured in `moontrail.sensitive.hide` are stripped before persistence.
+- Storage-level sanitization: sensitive fields configured in `moontrail.ui.hidden_fields` are stripped before persistence.
 - Rollback is **secure-by-default**: the button is hidden unless explicitly allowed.
 - Authorization uses a single `RollbackAuthorizationResolver` shared by both the controller and the UI component.
 - Rollback actions require confirmation via an Alpine.js modal that displays the snapshot timestamp and version number.
@@ -980,6 +1185,86 @@ composer ci             # full CI: rector + pint + phpstan + tests
 ```bash
 php -d pcov.enabled=1 ./vendor/bin/pest -c phpunit.xml.dist --coverage --min=80
 ```
+
+4. **`no such table: moontrail_activity_log` / `no such table: model_versions`**
+   - Migrations have not been run. The package loads its migrations via
+     `loadMigrationsFrom`, so plain `php artisan migrate` is enough; alternatively
+     publish them first (`vendor:publish --tag=moontrail-versions`) and migrate —
+     see [Migrations](#migrations).
+   - `moontrail_activity_log` is only needed when the resolved logger is `database`;
+     `model_versions` is always required.
+
+5. **`HasMoonTrailActivity requires spatie/laravel-activitylog`**
+   - The model uses `HasMoonTrail` (or `HasMoonTrailActivity`), which hard-depends on
+     Spatie's `LogsActivity` trait, but Spatie is not installed. Either install
+     `spatie/laravel-activitylog`, or switch the model to `HasMoonTrailVersioning`.
+     See [Quick Start (Expanded)](#step-1-add-trait-to-your-model) and the
+     [Mode → Requirements Matrix](#mode--requirements-matrix).
+
+6. **"Failed to load diff. Please try again."** in the timeline
+   - The timeline fetches `GET {moonshine-prefix}/moontrail/{activityId}/diff`. Check in order:
+     1. Check `storage/logs/laravel.log` around the time of the click — a logged exception
+        means the endpoint returned 500, and the cause is in the log, not in this chain.
+     2. The version row's `activity_id` points to an existing activity record. Versions
+        created while the activity write failed (e.g. the table was missing — look for
+        `MoonTrail: activity_log_write_failed` in the log) get `activity_id = null` and
+        can never load a diff.
+     3. The activity table (Spatie `activity_log` or `moontrail_activity_log`) actually
+        contains a row with that id (a `none` logger writes no rows — diff cannot work).
+     4. Call `GET /admin/moontrail/{id}/diff` directly (browser/curl) to see the raw
+        response: `404` = no activity record for that id (or routes missing), `403` =
+        viewing denied.
+     5. Routes registered only in the `moonshine` adapter — see
+        [HTTP Endpoints](#http-endpoints) and [UI Adapters](#ui-adapters).
+   - **Repair:** versions with a broken/null `activity_id` cannot be repaired retroactively.
+     Re-saving the model creates a fresh consistent version+activity pair; old broken
+     versions can be pruned (`moontrail:prune`) or ignored.
+   - **Diff authorization semantics (403):** the endpoint requires an authenticated
+     MoonShine user and, when the subject model has a policy, `view` on the subject
+     (`viewAny` on the class if the subject row is gone). `isRollbackAllowed()` and
+     rollback policies are **not** involved in diff loading — see
+     [Enabling Rollback](#enabling-rollback) for rollback-only authorization.
+
+7. **Rollback modal appears off-screen or the confirm button does nothing**
+   - A stale published asset. Re-publish the package CSS and hard-refresh the browser:
+     ```bash
+     php artisan vendor:publish --tag=moontrail-assets --force
+     ```
+     then reload with disabled cache (Ctrl/Cmd+Shift+R). The page CSS link carries a
+     `?v=<mtime>` cache-buster derived from the published file's modification time —
+     re-publishing changes the mtime and thus the URL; a hard refresh is still needed
+     if the browser cached the old URL.
+
+8. **Changes to the package (path repository) have no effect**
+   - When the package is connected as a path repository (`"tikhomirov/moontrail": "@dev"` →
+     `../moontrail`), edits to its config, assets or views are cached by Laravel. After
+     changing package assets/config/views run:
+     ```bash
+     php artisan optimize:clear
+     ```
+     Also run `composer dump-autoload` after renaming/adding package classes.
+
+9. **UI loads but routes/menu/resource behave unexpectedly (or vice versa)**
+   - Check the effective `ui_adapter`. Published configs predating the adapter split have
+     no `ui_adapter` key; with MoonShine installed MoonTrail then silently runs as
+     `moonshine`, without MoonShine — as `headless`. Set the key explicitly. See
+     [UI Adapters](#ui-adapters).
+
+10. **Menu item missing or sub-items wrong**
+   - Menu behaviour is controlled by the `menu` config block and `tracked_models` /
+     `auto_track_models` — see [Menu Configuration](#menu-configuration).
+
+11. **Published config looks fine, but the app behaves per package defaults**
+   - `php artisan config:show moontrail` shows the **effective** values: your published
+     `config/moontrail.php` merged over the package defaults. A stale published copy may
+     be missing newer keys (`ui_adapter`, `activity_logger`, `isolated_log_names`,
+     `filter_options`, `menu`, …) while defaults still fill them in.
+   - Compare the published file with the package one and refresh it (this overwrites your
+     customizations — review the diff first):
+     ```bash
+     php artisan vendor:publish --tag=moontrail-config --force
+     php artisan optimize:clear
+     ```
 
 ## Changelog
 

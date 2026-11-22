@@ -4,7 +4,10 @@ This file provides **project-specific** guidance for Claude Code when working in
 
 ## 1) Project overview
 
-`tikhomirov/moon-trail` is a Laravel package that integrates `spatie/laravel-activitylog` into the MoonShine admin panel and adds:
+`tikhomirov/moontrail` is a Laravel package that adds activity logging, model versioning
+and rollback for Laravel applications. UI is pluggable via `ui_adapter` (`headless`,
+`moonshine`, `livewire`); logging backends are `auto`/`spatie` (integrates
+`spatie/laravel-activitylog` when installed), `database`, `none`, `custom`. It provides:
 
 - Diff viewer (field-level HTML diff)
 - Versioning (`model_versions` snapshots)
@@ -41,7 +44,7 @@ composer refactor        # Rector
 composer refactor:test   # Rector --dry-run
 
 # Run a single test file or filter
-./vendor/bin/pest tests/Feature/MoonTrailResourceTest.php
+./vendor/bin/pest tests/Feature/ActivityLogResourceTest.php
 ./vendor/bin/pest --filter "it can track model changes"
 ```
 
@@ -50,13 +53,15 @@ Tests use **Orchestra Testbench** and the `testing` DB connection (SQLite in-mem
 ## 3) Repository map (authoritative)
 
 ```
-config/                  # publishable config
-database/migrations/      # model_versions + moontrail_activity_log tables
-lang/                     # translations (en/ru)
-resources/views/          # Blade components (diff/timeline/rollback)
-routes/moontrail.php   # HTTP endpoints (diff/rollback)
-src/                      # package code (contracts, services, UI)
-tests/                    # Pest + Testbench
+config/                    # publishable config
+database/migrations/       # model_versions + moontrail_activity_log tables
+lang/                      # translations (en/ru)
+resources/views/           # adapter-agnostic Blade components + Livewire UI (namespace moontrail)
+resources/moonshine-views/ # MoonShine-only views (namespace moontrail-moonshine)
+resources/assets/          # moontrail.css + logo (published by moontrail-assets)
+routes/moontrail.php       # HTTP endpoints (diff/rollback; registered when ui_adapter=moonshine)
+src/                       # package code (contracts, services, UI)
+tests/                     # Pest + Testbench
 ```
 
 ## 4) Architecture rules (must follow)
@@ -69,7 +74,7 @@ tests/                    # Pest + Testbench
   - Source file: `config/moontrail.php`
 - **Views namespace:** `moontrail::...`
 - **Translations namespace:** `moontrail::ui...`
-- **Routes:** loaded from `routes/moontrail.php`.
+- **Routes:** loaded from `routes/moontrail.php` **only when `ui_adapter = moonshine`**.
   - Prefix: `config('moonshine.prefix', 'admin') . '/moontrail'`
   - Names: `moonshine.moontrail.*` (do not rename)
 
@@ -87,7 +92,7 @@ You may swap them in a host application service provider via `$this->app->bind(.
 
 ### Core data flow
 
-1. Model event → Spatie activity recorded (or package observer for auto-tracked models)
+1. Model event → `MoonTrailObserver` writes activity through the configured `ActivityLoggerContract` backend (auto/spatie/database/none/custom)
 2. `VersionManagerContract::createVersion()` stores snapshot in `model_versions`
 3. UI (MoonShine Resource / Components) displays timeline and lazy-loads diffs
 4. `DiffComputer` computes changes → `DiffRendererContract` renders HTML
@@ -98,14 +103,14 @@ You may swap them in a host application service provider via `$this->app->bind(.
 Treat the following as **public API**:
 
 - Anything in `src/Contracts/*`
-- Traits: `src/Traits/HasMoonTrail.php`, `src/Traits/WithMoonTrailTab.php`
+- Traits: `src/Traits/HasMoonTrail.php`, `src/Traits/HasMoonTrailVersioning.php`, `src/Traits/WithMoonTrailTab.php`
 - `src/MoonTrailServiceProvider.php`
 - Config key and config structure under `moontrail.*`
 - Route names and URL structure under `/moontrail/*`
 
 ### Key entry points (what users actually touch)
 
-- `Traits\\HasMoonTrail` (model-side tracking)
+- `Traits\\HasMoonTrail` / `Traits\\HasMoonTrailVersioning` (model-side tracking)
 - `Traits\\WithMoonTrailTab` (MoonShine Resource tab)
 - `Resources\\MoonTrailResource` (global history)
 - `Support\\MoonTrailMenuItem` (menu helper)

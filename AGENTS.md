@@ -13,29 +13,33 @@ Password: password
 
 ## 1. Package Purpose and Architecture
 
-`tikhomirov/moontrail` is a Laravel package that integrates
-[spatie/laravel-activitylog](https://github.com/spatie/laravel-activitylog) with the
-[MoonShine](https://moonshine-laravel.com) admin panel. It adds three capabilities that
-the base Spatie package does not provide out of the box:
+`tikhomirov/moontrail` is a Laravel package that adds activity logging, model versioning
+and rollback for Laravel applications. It ships three UI adapters selected via `ui_adapter`
+in `config/moontrail.php`: MoonShine admin panel (`moonshine`), standalone Livewire
+components (`livewire`) or headless (`headless`). Logging is pluggable:
+[spatie/laravel-activitylog](https://github.com/spatie/laravel-activitylog) when installed
+(logger `auto`/`spatie`), the native `database` logger, or `custom`/`none`.
 
 | Capability | Description |
 |---|---|
 | **Diff viewer** | Side-by-side HTML diff of field-level changes between two activity records |
-| **Versioning** | Numbered full-attribute snapshots stored in `model_versions`, linked to `activity_log` rows |
+| **Versioning** | Numbered full-attribute snapshots stored in `model_versions`, linked to activity rows |
 | **Rollback** | Transactional, validated restore of any prior version with its own audit trail |
 
 ### Dependency chain
 
 ```
 Your Laravel App
- └── moonshine/moonshine ^4.8 || ^5.0   (optional admin panel UI; 5.x needs PHP 8.4)
-      └── tikhomirov/moontrail (this package)
-           └── spatie/laravel-activitylog ^4.7  (audit log engine)
+ └── tikhomirov/moontrail (this package; activity_logger: auto | spatie | database | none | custom)
+      ├── moonshine/moonshine ^4.8 || ^5.0   (optional; MoonShine UI adapter, 5.x needs PHP 8.4)
+      ├── livewire/livewire ^3.0             (optional; Livewire UI adapter)
+      └── spatie/laravel-activitylog ^4.7    (optional; used by the auto/spatie logger)
 ```
 
-The package **wraps** Spatie — it does not replace it. Spatie captures all model events
-via its `LogsActivity` trait/observer. This package adds a versioning layer on top and
-exposes MoonShine UI components to browse, diff, and roll back that history.
+The package **wraps** Spatie when it is installed — it does not replace it. The
+`MoonTrailObserver` writes activity through the configured backend (`ActivityLoggerContract`)
+and stores version snapshots; the selected UI adapter exposes components to browse,
+diff, and roll back that history.
 
 ### Service bindings (IoC)
 
@@ -43,7 +47,8 @@ The `MoonTrailServiceProvider` binds contracts to concrete implementations that
 can be swapped in the host application:
 
 ```
-ActivityLoggerContract       → ActivityLog\SpatieActivityLogger (default) or native database logger
+ActivityLoggerContract       → Logging\SpatieActivityLogger | Logging\DatabaseActivityLogger | Logging\NullActivityLogger
+                               (resolved from activity_logger; custom mode binds its own)
 DiffRendererContract       → Diff\HtmlDiffRenderer
 VersionManagerContract     → Versioning\VersionManager
 RollbackStrategyContract   → Versioning\RollbackService
@@ -302,7 +307,11 @@ composer dump-autoload && php artisan optimize:clear
 php artisan vendor:publish --tag=moontrail-config
 php artisan vendor:publish --tag=moontrail-views
 php artisan vendor:publish --tag=moontrail-lang
+php artisan vendor:publish --tag=moontrail-assets
 ```
+
+Package migrations run via `loadMigrationsFrom`; to own them in the app, publish with
+`--tag=moontrail-versions` first.
 
 ---
 
@@ -438,8 +447,9 @@ class Post extends Model
 }
 ```
 
-The trait wraps Spatie's `LogsActivity` (when `activity_logger = 'spatie'` or `'auto'` with Spatie installed) 
-and additionally calls `VersionManager` after each write event.
+The trait wires Spatie's `LogsActivity` options and therefore hard-depends on the
+`spatie/laravel-activitylog` package — independently of the `activity_logger` value.
+It additionally registers MoonTrail's observer for version snapshots after each write event.
 
 **Alternative without Spatie dependency:** Use `HasMoonTrailVersioning` trait instead of `HasMoonTrail` 
 if you don't need Spatie's `LogsActivity` trait. This enables versioning and rollback with the native 
@@ -472,7 +482,8 @@ Every time a tracked model is saved, `VersionManager::createVersion()` writes a 
 - **`versionable_type` / `versionable_id`** — polymorphic relation to the model
 - **`version`** — auto-incrementing integer scoped per model instance
 - **`snapshot`** — full JSON dump of `$model->getAttributes()` at that moment
-- **`activity_id`** — FK to the corresponding `activity_log` row (nullable for initial versions)
+- **`activity_id`** — link to the corresponding activity row (Spatie `activity_log` or
+  `moontrail_activity_log`, depending on the resolved logger; nullable when the write failed)
 - **`event`** — `created`, `updated`, `deleted`, `restored`, or `rolled_back`
 - **`is_rollback`** — `true` when this version was created by a rollback action
 - **`rollback_to_version`** — which version number was restored (set when `is_rollback = true`)
@@ -482,14 +493,14 @@ Older versions are pruned automatically when `versioning.max_versions` is exceed
 
 ### 6.3 Diff computation
 
-`DiffComputer::compute(array $before, array $after): FieldChange[]` performs a
-field-level comparison of two attribute arrays. It returns a list of `FieldChange` DTOs,
-each carrying:
+`DiffComputer::compute(before: array, after: array, hiddenFields?: array): FieldChange[]`
+performs a field-level comparison of two attribute arrays. It returns a list of
+`FieldChange` DTOs, each carrying:
 
 - `field` — attribute name
-- `before` — value before the change
-- `after` — value after the change
-- `changeType` — `ChangeType::added`, `::removed`, or `::modified`
+- `oldValue` — value before the change
+- `newValue` — value after the change
+- `type` — `ChangeType::added`, `::removed`, or `::modified`
 
 Fields listed in `ui.hidden_fields` (config) are excluded from the diff output.
 
@@ -541,11 +552,11 @@ class PostPolicy
 3. Open a **database transaction**.
 4. `$model->fill($snapshot)->save()` — restores all attributes from the snapshot.
 5. Call `VersionManager::createVersion()` with `event = 'rolled_back'` and
-   `is_rollback = true`, `rollback_to_version = $targetVersion`.
-6. If `rollback.log_rollback_event = true`, Spatie will also write an `updated` row in
-   `activity_log` automatically (triggered by the save in step 4).
-7. Commit the transaction.
-8. Return the freshly reloaded model.
+   `is_rollback = true`, `rollback_to_version = $targetVersion`. The MoonTrail observer is
+   suspended during rollback to prevent duplicate versions; if the model also uses Spatie's
+   `LogsActivity`, the save itself still writes an `updated` row to Spatie's `activity_log`.
+6. Commit the transaction.
+7. Return the freshly reloaded model.
 
 #### Error handling
 
@@ -556,8 +567,8 @@ Any exception during the transaction rolls it back. Original data is never touch
   - `db_constraint` — unique/foreign-key/not-null violation (SQLSTATE 23xxx)
   - `model_missing` — record deleted or doesn't exist
   - `unknown` — other database or unexpected errors
-- `RollbackCancelledException` is thrown if a listener calls `halt()` on the
-  `ModelRollingBack` event.
+- `RollbackCancelledException` is thrown if a listener returns `false` from the
+  `ModelRollingBack` pre-event (`Event::until()` cancellation).
 
 ### 6.5 MoonShine UI integration
 
@@ -601,7 +612,7 @@ Configure logging behavior:
 
 ```php
 'auto_track' => [
-    'log_to_activity' => true,  // Also write to Spatie activity_log table
+    'log_to_activity' => true,  // Also write activity rows through the configured backend
 ],
 ```
 
@@ -609,22 +620,24 @@ Configure logging behavior:
 
 ### 6.7 Installer (CLI)
 
-Run the interactive installer to set up tracking in your app:
-
 ```bash
 php artisan moontrail:install
 ```
 
-The installer:
-1. Scans `app/Models/` for candidate models
-2. Offers to add `HasMoonTrail` trait or configure auto-tracking
-3. Scans `app/MoonShine/Resources/` for resources to patch with `WithMoonTrailTab`
-4. Publishes config, views, and migrations (optional)
-5. Runs migrations (optional)
+The wizard asks for a UI adapter and an activity logger, then:
+
+1. Publishes `config/moontrail.php` (skips it if the file already exists — prints a reminder
+   to set `ui_adapter` and `activity_logger` manually);
+2. Copies package migrations to `database/migrations/`: `model_versions` always, the
+   `moontrail_activity_log` migrations only when you pick the `database` logger.
+
+What the installer deliberately does **not** do: it does not run migrations, does not
+modify application code (no model/resource scanning or patching), and does not publish
+views, lang files or assets.
 
 Options:
-- `--safe` / `--force` — control whether to skip already-configured files
-- `--non-interactive` — run with defaults (useful for CI)
+- `--ui=` — `headless` | `moonshine` | `livewire` (precondition: the matching package is installed)
+- `--logger=` — `spatie` | `database` | `none` (precondition: `spatie/laravel-activitylog` for `spatie`)
 
 ### 6.8 Events
 
@@ -632,9 +645,10 @@ The package fires Laravel events for key actions:
 
 | Event | When fired | Properties |
 |---|---|---|
-| `ModelRollingBack` | Before rollback | `$model`, `$targetVersion` (cancellable via `halt()`) |
-| `ModelRolledBack` | After successful rollback | `$model`, `$targetVersion`, `$newVersion` |
-| `VersionCreated` | When a version is saved | `$model`, `$version`, `$event` |
+| `ActivityLogged` | After an activity log entry is written | `$activity`, `$event`, `$subject`, `$causer` |
+| `VersionCreated` | When a version snapshot is stored | `$model`, `$version` |
+| `ModelRollingBack` | Before rollback (cancellable — listener returns `false`) | `$model`, `$targetVersion`, `$version` |
+| `ModelRolledBack` | After successful rollback and transaction commit | `$model`, `$fromVersion`, `$toVersion`, `$newVersion` |
 
 Listen to these in your app for custom workflows (e.g., notifications, audit).
 
@@ -646,7 +660,7 @@ Custom exceptions for error handling:
 |---|---|---|
 | `ModelVersionNotFoundException` | Target version doesn't exist | — |
 | `RollbackConflictException` | Data has changed since version was created | Includes semantic `reason` property: `db_constraint` (unique/FK violation), `model_missing` (record deleted), or `unknown` |
-| `RollbackCancelledException` | A listener halts the `ModelRollingBack` event | Indicates user/custom code cancelled the rollback |
+| `RollbackCancelledException` | A `ModelRollingBack` listener returned `false` | Indicates user/custom code cancelled the rollback |
 | `RollbackDeniedException` | Authorization check fails (no policy, model doesn't allow it) | — |
 | `VersionLimitExceededException` | Max versions reached with `overflow_strategy = prevent` | — |
 

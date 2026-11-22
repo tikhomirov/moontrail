@@ -16,8 +16,9 @@ it('documents strict breaking rename in readme', function (): void {
     $readme = file_get_contents(__DIR__ . '/../../README.md');
 
     expect($readme)->toBeString()
-        ->toContain('# MoonTrail for MoonShine')
+        ->toContain('# MoonTrail')
         ->toContain('tikhomirov/moontrail')
+        ->toContain('MoonShine, Livewire, or headless UI')
         ->toContain('strict breaking rename');
 });
 

@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 1.2.7 - 2026-11-22
+
+### Changed
+
+- **Документация синхронизирована с кодом** — README (EN и RU) приведены к
+  актуальному состоянию пакета: новые разделы «UI-адаптеры» (`ui_adapter`:
+  headless/moonshine/livewire, legacy-fallback), «Миграции» (`loadMigrationsFrom`,
+  тег `moontrail-versions`, схема `model_versions`), «HTTP-эндпоинты», «Настройка
+  меню», матрица «режим логгера → требования», «Проверка установки»; пример конфига
+  дополнен (`activity_logger`, `isolated_log_names`, `silent_failures`, `pruning`,
+  `menu`, `tracked_models`, `auto_track`); установщик описан по фактической команде
+  (`--ui`/`--logger`, без несуществующих флагов); Troubleshooting расширен с 3 до
+  11 пунктов (отсутствующие таблицы, Spatie-трейт, цепочка «Failed to load diff»
+  с семантикой 403 и ремонтом `activity_id`, устаревшие ассеты, path-репозиторий,
+  legacy `ui_adapter`, устаревший опубликованный конфиг). RU-перевод переписан
+  как полный аналог EN-версии.
+- **Позиционирование** — пакет описан как аудит-слой для Laravel-приложений
+  (MoonShine / Livewire / headless) вместо «только для MoonShine»; обновлены
+  заголовки и описания в README (EN/RU) и `description` в composer.json
+  (заодно убран устаревший бренд «MoonShine Logs»).
+- **Служебная документация актуализирована** — AGENTS.md (обзор и цепочка
+  зависимостей с опциональными Spatie/MoonShine/Livewire, фактический установщик,
+  корректные payload'и событий, механизм отмены rollback через `return false`,
+  свойства `FieldChange`, тег `moontrail-assets`), CLAUDE.md (координаты
+  `tikhomirov/moontrail`, карта репозитория с moonshine-views/assets, привязка
+  роутов к адаптеру, data flow через `ActivityLoggerContract`, актуальный пример
+  теста), CONTRIBUTING.md (убран несуществующий `opencode.json`),
+  HANDOFF.md и DEVELOPMENT_CHECKLIST.md получили статус-заголовки «план
+  реализован / исторический документ».
+- **`.gitattributes`** — удалены записи о несуществующих файлах
+  (`REFINEMENT_REPORT.md`, `moontrail-logo-v2.svg`), дубль `/.phpunit.cache/`;
+  добавлены `export-ignore` для `HANDOFF.md` и `CONTRIBUTING.md`.
+
 ## 1.2.6 - 2026-11-19
 
 ### Fixed

@@ -1,6 +1,6 @@
 {
     "name": "tikhomirov/moontrail",
-    "description": "MoonShine Logs: advanced logging with visual diffs, model versioning, and transactional rollback",
+    "description": "Advanced logging with visual diffs, model versioning, and transactional rollback for Laravel apps — MoonShine, Livewire, or headless UI",
     "homepage": "https://github.com/tikhomirov/moontrail",
     "type": "library",
     "license": "MIT",
