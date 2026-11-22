@@ -45,6 +45,12 @@ final class DatabaseActivityQuery implements ActivityQueryContract
 
     public function stats(): array
     {
+        $table = (new MoonTrailActivity)->getTable();
+
+        if (! Schema::hasTable($table)) {
+            return ['total' => 0, 'created' => 0, 'updated' => 0, 'deleted' => 0, 'other' => 0];
+        }
+
         /** @var array<string, int> $eventCounts */
         $eventCounts = (new ActivityLogQuery)->excludeIsolated(MoonTrailActivity::query())
             ->selectRaw('event, count(*) as cnt')

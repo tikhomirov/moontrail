@@ -125,8 +125,13 @@ final class MoonTrailServiceProvider extends ServiceProvider
             ], 'moontrail-config');
 
             $this->publishes([
-                __DIR__ . '/../database/migrations/2024_01_01_000001_create_model_versions_table.php' => database_path('migrations/2024_01_01_000001_create_model_versions_table.php'),
+                __DIR__ . '/../database/migrations/2024_01_01_000001_create_model_versions_table.php'             => database_path('migrations/2024_01_01_000001_create_model_versions_table.php'),
+                __DIR__ . '/../database/migrations/2024_01_01_000002_create_moontrail_activity_log_table.php'     => database_path('migrations/2024_01_01_000002_create_moontrail_activity_log_table.php'),
+                __DIR__ . '/../database/migrations/2026_03_22_000003_align_moontrail_activity_log_schema.php'     => database_path('migrations/2026_03_22_000003_align_moontrail_activity_log_schema.php'),
+                __DIR__ . '/../database/migrations/2026_03_22_000004_optimize_moontrail_activity_log_indexes.php' => database_path('migrations/2026_03_22_000004_optimize_moontrail_activity_log_indexes.php'),
             ], 'moontrail-versions');
+
+            $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
 
             $this->publishes([
                 __DIR__ . '/../resources/views'           => resource_path('views/vendor/moontrail'),
