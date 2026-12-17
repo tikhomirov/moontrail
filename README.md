@@ -252,6 +252,84 @@ Deprecated warning keys remain as fallback for database strategy:
 
 ---
 
+## Performance on Large Tables
+
+MoonTrail ships out-of-the-box caches for the three queries that get slow on
+multi-million-row `activity_log` tables, plus a PostgreSQL guard and an
+index helper.
+
+### Caches (enabled by default)
+
+| Key | Default | What it protects |
+|---|---|---|
+| `ui.stats_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 300 / 86400 | KPI `GROUP BY event` aggregate |
+| `ui.count_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 60 / 21600 | pagination `COUNT(*)` |
+| `filter_options.cache.enabled` / `ttl` / `stale_ttl` | `false` / 3600 / 86400 | distinct filter values |
+
+- Both stats and count caches use `Cache::flexible` (stale-while-revalidate)
+  when the host supports it (Laravel ≥ 11.16); older versions fall back to
+  `Cache::remember`.
+- Cache keys are namespaced per activity driver, model class, isolated log
+  names and active filters (excluding `page`), so configuration changes
+  invalidate stale numbers.
+- Graceful degradation: if the stats aggregate or the count fails
+  (timeout, DB error), MoonTrail logs a warning and degrades instead of
+  returning a 500 — KPI cards are hidden and pagination falls back to
+  `simplePaginate` (no total). Failed results are never cached.
+
+### statement_timeout (PostgreSQL)
+
+Heavy uncached queries are wrapped in a guard that sets
+`SET statement_timeout = '<N>s'` before the query and resets it to `0`
+afterwards. Only works on PostgreSQL; if the database user lacks rights to
+`SET`, queries run without the guard. Configure with:
+
+```php
+'ui' => [
+    'statement_timeout' => 30, // seconds, 0 = off
+],
+```
+
+### Index helper
+
+Run once on production (and after switching drivers):
+
+```bash
+# Report existing/missing indexes without changes
+php artisan moontrail:optimize-activity-indexes --check
+
+# Create missing indexes (idempotent)
+php artisan moontrail:optimize-activity-indexes
+```
+
+Creates btree indexes `(event, id)`, `(created_at)`, `(log_name, id)` and
+GIN trigram indexes on `description`, `event`, `subject_type`, `log_name`
+(requires the `pg_trgm` extension, which the command creates automatically).
+On PostgreSQL every index is built with `CREATE INDEX CONCURRENTLY` — the
+command refuses to run inside a transaction, so call it from artisan, not
+from migrations. On sqlite only plain btree indexes are created.
+
+### Search in filters
+
+Filter selects (`event`, `log name`, `subject type`) are searchable when the
+host bootstrap exposes `window.initSlimSelect` (see the global SlimSelect
+integration); otherwise they stay native and fully functional.
+Control with `moontrail.ui.searchable_filters` (default `true`).
+
+### Search without JSON
+
+The global search no longer runs `LIKE` over the `properties` (JSON) column
+by default — on large tables that forces a seq scan. Enable it explicitly
+when you need to find rows by attribute values:
+
+```php
+'ui' => [
+    'search_in_json' => false, // default
+],
+```
+
+---
+
 ## Custom Mode (Minimal Required Bindings)
 
 For `activity_logger=custom`, MoonTrail requires only:
@@ -901,7 +979,13 @@ Rollback restores only fields listed in the model's `$fillable` array. If `$fill
 | `ui.masked_fields` | `[password, ..., token]` | Fields shown in diff as masked placeholders |
 | `isolated_log_names` | `[]` | `log_name` values excluded from general history, filter and KPI totals |
 | `filter_options.cache.enabled` | `false` | Cache distinct-based filter options (`database_distinct` only) |
-| `filter_options.cache.ttl` | `60` | Cache TTL in seconds for filter options |
+| `filter_options.cache.ttl` | `3600` | Cache TTL in seconds for filter options |
+| `filter_options.cache.stale_ttl` | `86400` | Stale-while-revalidate window for filter options |
+| `ui.stats_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 300 / 86400 | Cache for KPI stats aggregate |
+| `ui.count_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 60 / 21600 | Cache for pagination COUNT |
+| `ui.statement_timeout` | `30` | PostgreSQL statement_timeout for heavy uncached queries (0 = off) |
+| `ui.searchable_filters` | `true` | Searchable filter selects (needs host SlimSelect bootstrap) |
+| `ui.search_in_json` | `false` | Include `properties` (JSON) in the global search |
 | `auto_track_models` | `[]` | Models tracked automatically without the trait |
 | `auto_track.log_to_activity` | `true` | `false`: auto-tracked models write versions only, no activity rows |
 | `tracked_models` | `[]` | Models shown as Activity Log menu sub-items (also auto-tracked) |
@@ -1080,6 +1164,10 @@ php artisan moontrail:prune --activity-only
 
 # Prune specific model type
 php artisan moontrail:prune --model="App\Models\Post"
+
+# Create performance indexes for the activity table (idempotent)
+php artisan moontrail:optimize-activity-indexes --check
+php artisan moontrail:optimize-activity-indexes
 
 # Interactive installer
 php artisan moontrail:install
