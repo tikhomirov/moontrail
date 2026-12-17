@@ -140,7 +140,12 @@ final class SpatieActivityQuery implements ActivityQueryContract
             return $this->computeCount($filterData);
         }
 
-        /** @var int|null $total */
+        /**
+         * Redis хранит числовые значения без сериализации и возвращает их
+         * строкой (RedisStore::unserialize не приводит тип) — нормализуем.
+         *
+         * @var int|string|null $total
+         */
         $total = FlexibleCache::remember(
             $this->countCacheKey($filterData),
             MoonTrailConfig::countCacheFreshTtl(),
@@ -148,7 +153,7 @@ final class SpatieActivityQuery implements ActivityQueryContract
             fn (): ?int => $this->computeCount($filterData),
         );
 
-        return $total;
+        return $total === null ? null : (int) $total;
     }
 
     /**

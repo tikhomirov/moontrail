@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 - 2026-12-18
+
+### Fixed
+
+- **TypeError на Redis-кэше счётчика пагинации** — `RedisStore` хранит числовые
+  значения без сериализации и возвращает их строкой
+  (`RedisStore::unserialize` не приводит тип), из-за чего
+  `SpatieActivityQuery::resolveTotal(): ?int` падал с `TypeError` и страница
+  индекса отдавала 500. Счётчик нормализуется к `int` в обоих драйверах
+  (`SpatieActivityQuery`, `DatabaseActivityQuery`); добавлен регрессионный тест
+  со строковым значением в кэше.
+
 ## 1.3.0 - 2026-12-17
 
 ### Added

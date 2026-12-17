@@ -191,6 +191,32 @@ it('caches the pagination count so the second page does not run count(*)', funct
         ->and($countAfterSecond)->toBe($countAfterFirst);
 });
 
+it('accepts a string total from plain-numeric cache backends', function (): void {
+    // RedisStore хранит числа без сериализации и возвращает их строкой —
+    // resolveTotal должен нормализовать тип, а не падать с TypeError.
+    $post = TestPost::query()->create(['name' => 'A']);
+    createActivitiesForCacheTests($post);
+
+    $query = new SpatieActivityQuery;
+    $filterData = \MoonShine\MoonTrail\Support\ActivityLogFilterData::fromArray(['event' => 'created']);
+    $keyData = $filterData->toArray();
+    $keyData['locked_log'] = $filterData->lockedLog;
+    $countKey = sprintf(
+        'moontrail:count:%s:%s:%s',
+        \MoonShine\MoonTrail\Support\MoonTrailConfig::activityDriver(),
+        md5($query->modelClass()),
+        md5((string) json_encode($keyData)),
+    );
+
+    Cache::put($countKey, '3');
+
+    $paginator = $query->paginate(['event' => 'created']);
+
+    expect($paginator)->toBeInstanceOf(LengthAwarePaginator::class)
+        ->and($paginator->total())->toBeInt()
+        ->and($paginator->total())->toBe(3);
+});
+
 it('degrades to simple pagination when count fails', function (): void {
     Log::spy();
 
