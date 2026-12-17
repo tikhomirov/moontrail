@@ -210,6 +210,18 @@ final class MoonTrailConfig
         return is_numeric($raw) ? max(1, (int) $raw) : 3600;
     }
 
+    /**
+     * Stale-окно для distinct-значений: после истечения fresh TTL значение
+     * отдаётся из кэша, а пересчёт идёт в фоне. Только для провайдеров,
+     * поддерживающих Cache::flexible.
+     */
+    public static function filterCacheStaleTtl(): int
+    {
+        $raw = config('moontrail.filter_options.cache.stale_ttl', 86400);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 86400;
+    }
+
     public static function filterWarnOnExpensiveQueries(): bool
     {
         $raw = config('moontrail.filter_options.warn_on_expensive_distinct_values');

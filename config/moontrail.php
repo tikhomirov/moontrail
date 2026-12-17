@@ -192,6 +192,9 @@ return [
         'cache' => [
             'enabled' => env('MOONTRAIL_FILTER_CACHE', false),
             'ttl'     => env('MOONTRAIL_FILTER_CACHE_TTL', 3600),
+            // Stale-while-revalidate: после ttl значение отдаётся из кэша,
+            // а пересчёт идёт в фоне (нужен кэш-стор с поддержкой flexible).
+            'stale_ttl' => env('MOONTRAIL_FILTER_CACHE_STALE_TTL', 86400),
         ],
 
         'warn_on_expensive_distinct_values' => null,

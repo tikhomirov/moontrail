@@ -108,7 +108,7 @@ final class ActivityIndexStatements
     /**
      * Целевые btree-индексы: имя (с плейсхолдером {table}) и колонки.
      *
-     * @return list<array{0: non-empty-string, 1: list<non-empty-string>}>
+     * @return list<array{string, list<non-empty-string>}>
      */
     private static function btreeIndexes(): array
     {
@@ -120,8 +120,7 @@ final class ActivityIndexStatements
     }
 
     /**
-     * @param non-empty-string $table
-     * @return list<array{0: non-empty-string, 1: list<non-empty-string>}>
+     * @return list<array{0: string, 1: list<non-empty-string>}>
      */
     private static function resolvedBtreeIndexes(string $table): array
     {

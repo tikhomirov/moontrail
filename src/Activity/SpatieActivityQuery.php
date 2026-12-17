@@ -9,6 +9,7 @@ use Illuminate\Contracts\Pagination\Paginator as PaginationPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator as BaseLengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
@@ -255,7 +256,13 @@ final class SpatieActivityQuery implements ActivityQueryContract
             return;
         }
 
-        $probeCount = $model::query()->limit($threshold + 1)->count();
+        // Проба дорогая на больших таблицах — не чаще раза в сутки на таблицу.
+        /** @var int $probeCount */
+        $probeCount = Cache::remember(
+            'moontrail:distinct-probe:' . md5($table),
+            86400,
+            fn (): int => (int) $model::query()->limit($threshold + 1)->count(),
+        );
 
         if ($probeCount <= $threshold) {
             return;

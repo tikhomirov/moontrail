@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Support;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 use MoonShine\MoonTrail\Contracts\ActivityFilterOptionsContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use RuntimeException;
@@ -72,11 +71,14 @@ final readonly class ActivityFilterOptionsProvider implements ActivityFilterOpti
         }
 
         /** @var non-empty-string $column */
-        return Cache::remember(
-            key: $this->cacheKey($column),
-            ttl: now()->addSeconds($this->cacheTtlSeconds()),
-            callback: fn (): array => $this->normalizeValues($this->query->distinctValues($column, $this->logName)),
+        $values = FlexibleCache::rememberWithLock(
+            $this->cacheKey($column),
+            $this->cacheTtlSeconds(),
+            MoonTrailConfig::filterCacheStaleTtl(),
+            fn (): array => $this->normalizeValues($this->query->distinctValues($column, $this->logName)),
         );
+
+        return $values ?? [];
     }
 
     /**
