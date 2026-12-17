@@ -13,6 +13,7 @@ use MoonShine\MoonTrail\Activity\DatabaseActivityQuery;
 use MoonShine\MoonTrail\Activity\NullActivityQuery;
 use MoonShine\MoonTrail\Activity\SpatieActivityQuery;
 use MoonShine\MoonTrail\Console\Commands\InstallMoonTrailCommand;
+use MoonShine\MoonTrail\Console\Commands\OptimizeActivityIndexesCommand;
 use MoonShine\MoonTrail\Console\Commands\PruneMoonTrailCommand;
 use MoonShine\MoonTrail\Contracts\ActivityFilterOptionsContract;
 use MoonShine\MoonTrail\Contracts\ActivityFormatterContract;
@@ -117,6 +118,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallMoonTrailCommand::class,
+                OptimizeActivityIndexesCommand::class,
                 PruneMoonTrailCommand::class,
             ]);
 
