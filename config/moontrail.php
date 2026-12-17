@@ -130,6 +130,34 @@ return [
 
         // Row threshold for the distinct-values performance warning.
         'distinct_values_warn_threshold' => 50000,
+
+        // Searchable filter selects (host bootstrap must provide window.initSlimSelect).
+        // Without SlimSelect the selects stay native and fully functional.
+        'searchable_filters' => true,
+
+        // Include the properties (JSON) column in the global search.
+        // On large tables LIKE over JSON forces a seq scan — disabled by default.
+        'search_in_json' => false,
+
+        // PostgreSQL statement_timeout for heavy uncached queries (seconds, 0 = off).
+        'statement_timeout' => 30,
+
+        // Cache for the KPI stats aggregate (GROUP BY event).
+        // fresh_ttl — fresh window; stale_ttl — stale-while-revalidate window
+        // (used only when the host cache supports Cache::flexible).
+        'stats_cache' => [
+            'enabled'   => true,
+            'fresh_ttl' => 300,
+            'stale_ttl' => 86400,
+        ],
+
+        // Cache for the pagination COUNT. On cache failure the page degrades
+        // to simplePaginate (no total) instead of a 500.
+        'count_cache' => [
+            'enabled'   => true,
+            'fresh_ttl' => 60,
+            'stale_ttl' => 21600,
+        ],
     ],
 
     /*
@@ -163,7 +191,7 @@ return [
 
         'cache' => [
             'enabled' => env('MOONTRAIL_FILTER_CACHE', false),
-            'ttl'     => env('MOONTRAIL_FILTER_CACHE_TTL', 60),
+            'ttl'     => env('MOONTRAIL_FILTER_CACHE_TTL', 3600),
         ],
 
         'warn_on_expensive_distinct_values' => null,

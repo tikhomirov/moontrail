@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Adapters\Livewire\Components;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -108,6 +109,7 @@ final class ActivityIndex extends Component
     {
         $this->event = $this->event === $event ? '' : $event;
         $this->resetPage();
+        $this->refreshFilterSelects();
     }
 
     public function resetFilters(): void
@@ -115,6 +117,7 @@ final class ActivityIndex extends Component
         $this->reset(['search', 'event', 'subjectType', 'dateFrom', 'dateUntil']);
         $this->logName = $this->onlyLogName;
         $this->resetPage();
+        $this->refreshFilterSelects();
     }
 
     public function removeFilter(string $key): void
@@ -126,6 +129,7 @@ final class ActivityIndex extends Component
         if (in_array($key, ['search', 'event', 'logName', 'subjectType', 'dateFrom', 'dateUntil'], true)) {
             $this->{$key} = '';
             $this->resetPage();
+            $this->refreshFilterSelects();
         }
     }
 
@@ -170,7 +174,7 @@ final class ActivityIndex extends Component
 
         $filters['page'] = $this->getPage();
 
-        /** @var LengthAwarePaginator<int, Model> $activities */
+        /** @var LengthAwarePaginator<int, Model>|Paginator<int, Model> $activities */
         $activities = $activityQuery->paginate($filters);
         $stats = $this->showKpi && $this->onlyLogName === '' ? $activityQuery->stats() : [];
 
@@ -186,6 +190,17 @@ final class ActivityIndex extends Component
             'tableColumnCount'   => $this->tableColumnCount(),
             'attributeText'      => fn (Model $activity, string $key): string => $this->attributeText($activity, $key),
         ]);
+    }
+
+    /**
+     * После программных смен фильтров просим UI пересинхронизировать
+     * SlimSelect (если хост без SlimSelect — события не нужны).
+     */
+    private function refreshFilterSelects(): void
+    {
+        if (MoonTrailConfig::searchableFilters()) {
+            $this->dispatch('refreshSlimSelect', selector: '.moontrail-filter-select');
+        }
     }
 
     private function attributeText(Model $activity, string $key): string

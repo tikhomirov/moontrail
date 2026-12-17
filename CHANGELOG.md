@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-17
+
+### Added
+
+- **Кэш агрегата `stats()`** — `Cache::flexible` (stale-while-revalidate):
+  `ui.stats_cache` (fresh 300 с / stale 24 ч). При сбое запроса — `Log::warning`
+  и пустой массив: KPI-карточки скрываются, страница не падает.
+- **Кэш счётчика пагинации** — по хэшу фильтров: `ui.count_cache`
+  (fresh 60 с / stale 6 ч). `LengthAwarePaginator` собирается вручную; при
+  провале счёта страница деградирует до `simplePaginate` — контракт
+  `ActivityQueryContract::paginate()` расширен до `LengthAwarePaginator|Paginator`.
+- **`ui.statement_timeout`** (сек, по умолчанию 30, только pgsql) — гвард
+  `QueryGuard` ограничивает тяжёлые незакэшированные вычисления
+  (stats/count/distinct) и сбрасывает таймаут после.
+- **Команда `moontrail:optimize-activity-indexes`** — идемпотентно создаёт
+  недостающие индексы activity-таблицы: btree `(event, id)`, `(created_at)`,
+  `(log_name, id)`; GIN trigram по `description`, `event`, `subject_type`,
+  `log_name`. На pgsql — `CREATE INDEX CONCURRENTLY IF NOT EXISTS` (вне
+  транзакции); `--check` — только отчёт.
+- **`ui.searchable_filters`** (по умолчанию `true`) — селекты фильтров получают
+  SlimSelect хоста (`window.initSlimSelect`, класс `moontrail-filter-select`,
+  `wire:ignore`, синхронизация через событие `refreshSlimSelect`); без
+  SlimSelect в хосте селекты остаются нативными.
+
+### Changed
+
+- **Поиск без JSON** — `ui.search_in_json` (по умолчанию `false`): колонка
+  `properties` исключена из LIKE-поиска — на больших таблицах LIKE по JSON
+  даёт seq scan.
+- **TTL кэша distinct-значений** — по умолчанию 300 с → 3600 с
+  (`filter_options.cache.ttl`).
 
 ## 1.2.7 - 2026-11-22
 

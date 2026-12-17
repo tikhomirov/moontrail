@@ -1,4 +1,7 @@
 <div class="space-y-6">
+    @php
+        $searchableFilters = \MoonShine\MoonTrail\Support\MoonTrailConfig::searchableFilters();
+    @endphp
     {{-- KPI Cards --}}
     @if(!empty($kpiCards))
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -55,15 +58,25 @@
                 <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                     {{ __('moontrail::ui.field_event') }}
                 </label>
+                @if($searchableFilters)
+                    <div wire:ignore>
+                @endif
                 <select
                     wire:model.live="event"
-                    class="w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="{{ $searchableFilters ? 'slim-select custom-slim-select moontrail-filter-select' : 'w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500' }}"
+                    @if($searchableFilters)
+                        data-placeholder="{{ __('moontrail::ui.all_events') }}"
+                        data-prop="event"
+                    @endif
                 >
                     <option value="">{{ __('moontrail::ui.all_events') }}</option>
                     @foreach($eventOptions as $optVal => $optLabel)
                         <option value="{{ $optVal }}">{{ $optLabel }}</option>
                     @endforeach
                 </select>
+                @if($searchableFilters)
+                    </div>
+                @endif
             </div>
 
             {{-- Log Name --}}
@@ -72,15 +85,25 @@
                 <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                     {{ __('moontrail::ui.field_log') }}
                 </label>
+                @if($searchableFilters)
+                    <div wire:ignore>
+                @endif
                 <select
                     wire:model.live="logName"
-                    class="w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="{{ $searchableFilters ? 'slim-select custom-slim-select moontrail-filter-select' : 'w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500' }}"
+                    @if($searchableFilters)
+                        data-placeholder="{{ __('moontrail::ui.all_logs') }}"
+                        data-prop="logName"
+                    @endif
                 >
                     <option value="">{{ __('moontrail::ui.all_logs') }}</option>
                     @foreach($logNameOptions as $optVal => $optLabel)
                         <option value="{{ $optVal }}">{{ $optLabel }}</option>
                     @endforeach
                 </select>
+                @if($searchableFilters)
+                    </div>
+                @endif
             </div>
             @endif
 
@@ -89,15 +112,25 @@
                 <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                     {{ __('moontrail::ui.field_subject') }}
                 </label>
+                @if($searchableFilters)
+                    <div wire:ignore>
+                @endif
                 <select
                     wire:model.live="subjectType"
-                    class="w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="{{ $searchableFilters ? 'slim-select custom-slim-select moontrail-filter-select' : 'w-full py-1.5 px-2.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500' }}"
+                    @if($searchableFilters)
+                        data-placeholder="{{ __('moontrail::ui.all_subjects') }}"
+                        data-prop="subjectType"
+                    @endif
                 >
                     <option value="">{{ __('moontrail::ui.all_subjects') }}</option>
                     @foreach($subjectTypeOptions as $optVal => $optLabel)
                         <option value="{{ $optVal }}">{{ $optLabel }}</option>
                     @endforeach
                 </select>
+                @if($searchableFilters)
+                    </div>
+                @endif
             </div>
 
             {{-- Date From --}}
@@ -315,4 +348,27 @@
     <livewire:moontrail-diff-modal />
     <livewire:moontrail-detail-modal />
     <livewire:moontrail-timeline-modal />
+
+    {{-- Синхронизация SlimSelect у фильтров-селектов --}}
+    @if($searchableFilters)
+        @script
+        <script>
+            const filterSelector = '.moontrail-filter-select';
+            const syncMoontrailFilters = () => {
+                if (! window.initSlimSelect) { return; }
+                $wire.$el.querySelectorAll(filterSelector).forEach((el) => {
+                    const prop = el.dataset.prop;
+                    if (prop) { el.value = $wire.get(prop) ?? ''; }
+                });
+                window.initSlimSelect(filterSelector);
+            };
+            syncMoontrailFilters();
+            document.addEventListener('livewire:navigated', syncMoontrailFilters);
+            Livewire.on('refreshSlimSelect', ({ selector = null } = {}) => {
+                if (selector && selector !== filterSelector && selector !== '.slim-select') { return; }
+                syncMoontrailFilters();
+            });
+        </script>
+        @endscript
+    @endif
 </div>

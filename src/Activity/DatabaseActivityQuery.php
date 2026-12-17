@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Activity;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator as PaginationPaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator as BaseLengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
@@ -13,7 +16,11 @@ use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
 use MoonShine\MoonTrail\Support\ActivityLogQuery;
+use MoonShine\MoonTrail\Support\ActivityStatsSummary;
+use MoonShine\MoonTrail\Support\FlexibleCache;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
+use MoonShine\MoonTrail\Support\QueryGuard;
+use Throwable;
 
 /**
  * @implements ActivityQueryContract<MoonTrailActivity>
@@ -22,18 +29,37 @@ final class DatabaseActivityQuery implements ActivityQueryContract
 {
     /**
      * @param array<string, mixed> $filters
-     * @return LengthAwarePaginator<int, MoonTrailActivity>
+     * @return LengthAwarePaginator<int, MoonTrailActivity>|PaginationPaginator<int, MoonTrailActivity>
      */
-    public function paginate(array $filters): LengthAwarePaginator
+    public function paginate(array $filters): LengthAwarePaginator|PaginationPaginator
     {
         $filterData = ActivityLogFilterData::fromArray($filters);
         $perPage = MoonTrailConfig::uiPerPage();
         $page = isset($filters['page']) && is_numeric($filters['page']) ? (int) $filters['page'] : null;
 
-        return (new ActivityLogQuery)->apply(MoonTrailActivity::query(), $filterData)
-            ->with(['subject', 'causer'])
+        $resolvedPage = $page ?? BaseLengthAwarePaginator::resolveCurrentPage();
+
+        $items = $this->pageQuery($filterData)
             ->latest('id')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->forPage($resolvedPage, $perPage)
+            ->get();
+
+        $total = $this->resolveTotal($filterData);
+
+        if ($total === null) {
+            // count не удался (timeout/ошибка БД) — деградация: simplePaginate без total.
+            return $this->pageQuery($filterData)
+                ->latest('id')
+                ->simplePaginate($perPage, ['*'], 'page', $page);
+        }
+
+        return new BaseLengthAwarePaginator(
+            $items,
+            $total,
+            $perPage,
+            $page,
+            ['path' => BaseLengthAwarePaginator::resolveCurrentPath()],
+        );
     }
 
     public function find(int|string $id): ?ActivityRecordContract
@@ -51,25 +77,23 @@ final class DatabaseActivityQuery implements ActivityQueryContract
             return ['total' => 0, 'created' => 0, 'updated' => 0, 'deleted' => 0, 'other' => 0];
         }
 
-        /** @var array<string, int> $eventCounts */
-        $eventCounts = (new ActivityLogQuery)->excludeIsolated(MoonTrailActivity::query())
-            ->selectRaw('event, count(*) as cnt')
-            ->groupBy('event')
-            ->pluck('cnt', 'event')
-            ->all();
+        if (! MoonTrailConfig::statsCacheEnabled()) {
+            return $this->computeStats() ?? [];
+        }
 
-        $created = (int) ($eventCounts['created'] ?? 0);
-        $updated = (int) ($eventCounts['updated'] ?? 0);
-        $deleted = (int) ($eventCounts['deleted'] ?? 0);
-        $total = array_sum($eventCounts);
+        $stats = FlexibleCache::remember(
+            $this->statsCacheKey(),
+            MoonTrailConfig::statsCacheFreshTtl(),
+            MoonTrailConfig::statsCacheStaleTtl(),
+            fn (): ?array => $this->computeStats(),
+        );
 
-        return [
-            'total'   => $total,
-            'created' => $created,
-            'updated' => $updated,
-            'deleted' => $deleted,
-            'other'   => max(0, $total - $created - $updated - $deleted),
-        ];
+        /** @var array{total: int, created: int, updated: int, deleted: int, other: int}|null $stats */
+        if ($stats === null) {
+            return [];
+        }
+
+        return $stats;
     }
 
     public function modelClass(): string
@@ -92,13 +116,13 @@ final class DatabaseActivityQuery implements ActivityQueryContract
         }
 
         /** @var list<string> $values */
-        $values = $query
+        $values = QueryGuard::withStatementTimeout(static fn (): array => $query
             ->distinct()
             ->whereNotNull($column)
             ->pluck($column)
             ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
             ->values()
-            ->all();
+            ->all());
 
         if ($column === 'subject_type' && Schema::hasColumn($table, 'model_type')) {
             $legacyQuery = MoonTrailActivity::query();
@@ -108,17 +132,128 @@ final class DatabaseActivityQuery implements ActivityQueryContract
             }
 
             /** @var list<string> $legacy */
-            $legacy = $legacyQuery
+            $legacy = QueryGuard::withStatementTimeout(static fn (): array => $legacyQuery
                 ->distinct()
                 ->whereNotNull('model_type')
                 ->pluck('model_type')
                 ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
                 ->values()
-                ->all();
+                ->all());
+
             $values = array_values(array_unique(array_merge($values, $legacy)));
         }
 
         return $values;
+    }
+
+    /**
+     * Отфильтрованный запрос активностей с eager loading субъекта и автора.
+     *
+     * @return Builder<MoonTrailActivity>
+     */
+    private function pageQuery(ActivityLogFilterData $filterData): Builder
+    {
+        return (new ActivityLogQuery)->apply(MoonTrailActivity::query(), $filterData)->with(['subject', 'causer']);
+    }
+
+    /**
+     * Счётчик отфильтрованных записей (без orderBy и forPage) с кэшированием.
+     * null — счётчик не удался, вызывающий код деградирует до simplePaginate.
+     */
+    private function resolveTotal(ActivityLogFilterData $filterData): ?int
+    {
+        if (! MoonTrailConfig::countCacheEnabled()) {
+            return $this->computeCount($filterData);
+        }
+
+        /** @var int|null $total */
+        $total = FlexibleCache::remember(
+            $this->countCacheKey($filterData),
+            MoonTrailConfig::countCacheFreshTtl(),
+            MoonTrailConfig::countCacheStaleTtl(),
+            fn (): ?int => $this->computeCount($filterData),
+        );
+
+        return $total;
+    }
+
+    /**
+     * Тяжёлый COUNT по отфильтрованному запросу. null при неудаче (timeout/ошибка БД).
+     */
+    private function computeCount(ActivityLogFilterData $filterData): ?int
+    {
+        try {
+            $raw = QueryGuard::withStatementTimeout(
+                fn (): int => (new ActivityLogQuery)->apply(MoonTrailActivity::query(), $filterData)->count(),
+            );
+
+            return is_numeric($raw) ? (int) $raw : 0;
+        } catch (Throwable $e) {
+            Log::warning('MoonTrail activity count query failed; falling back to simple pagination.', [
+                'table'     => (new MoonTrailActivity)->getTable(),
+                'exception' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Ключ кэша счётчика: меняется вместе с фильтрами (кроме page).
+     */
+    private function countCacheKey(ActivityLogFilterData $filterData): string
+    {
+        $keyData = $filterData->toArray();
+        $keyData['locked_log'] = $filterData->lockedLog;
+
+        return sprintf(
+            'moontrail:count:%s:%s:%s',
+            MoonTrailConfig::activityDriver(),
+            md5($this->modelClass()),
+            md5((string) json_encode($keyData)),
+        );
+    }
+
+    /**
+     * Тяжёлый GROUP BY по всей таблице активностей. null при неудаче
+     * (timeout/ошибка БД) — UI скрывает KPI-карточки.
+     *
+     * @return array{total: int, created: int, updated: int, deleted: int, other: int}|null
+     */
+    private function computeStats(): ?array
+    {
+        try {
+            /** @var array<string, int> $eventCounts */
+            $eventCounts = QueryGuard::withStatementTimeout(
+                fn (): array => (new ActivityLogQuery)->excludeIsolated(MoonTrailActivity::query())
+                    ->selectRaw('event, count(*) as cnt')
+                    ->groupBy('event')
+                    ->pluck('cnt', 'event')
+                    ->all(),
+            );
+        } catch (Throwable $e) {
+            Log::warning('MoonTrail stats query failed; KPI cards are hidden.', [
+                'table'     => (new MoonTrailActivity)->getTable(),
+                'exception' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        return ActivityStatsSummary::fromEventCounts($eventCounts);
+    }
+
+    /**
+     * Ключ кэша stats: меняется при смене драйвера, модели и изолированных журналов.
+     */
+    private function statsCacheKey(): string
+    {
+        return sprintf(
+            'moontrail:stats:%s:%s:%s',
+            MoonTrailConfig::activityDriver(),
+            md5($this->modelClass()),
+            md5((string) json_encode(MoonTrailConfig::isolatedLogNames())),
+        );
     }
 
     private function warnDistinctValuesIfLarge(Model $model, string $column): void

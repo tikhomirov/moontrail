@@ -88,8 +88,13 @@ final class ActivityLogQuery
                     ->where('description', 'like', $like)
                     ->orWhere('event', 'like', $like)
                     ->orWhere('subject_type', 'like', $like)
-                    ->orWhere('log_name', 'like', $like)
-                    ->orWhere('properties', 'like', $like);
+                    ->orWhere('log_name', 'like', $like);
+
+                // Поиск по properties (JSON) — только по флагу: на больших
+                // таблицах LIKE по JSON даёт seq scan.
+                if (MoonTrailConfig::searchInJson()) {
+                    $query->orWhere('properties', 'like', $like);
+                }
 
                 if ($numericIds !== []) {
                     $query->orWhereIn('subject_id', $numericIds)

@@ -427,6 +427,10 @@ it('applies valid date filters in strict Y-m-d format', function (): void {
 });
 
 it('searches by properties using fallback like strategy', function (): void {
+    // Поиск по properties (JSON) включается флагом: по умолчанию выключен
+    // ради seq scan на больших таблицах.
+    config()->set('moontrail.ui.search_in_json', true);
+
     Activity::query()->create([
         'log_name'     => 'default',
         'description'  => 'plain description',

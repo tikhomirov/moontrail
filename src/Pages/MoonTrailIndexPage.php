@@ -170,11 +170,11 @@ final class MoonTrailIndexPage extends IndexPage
         $urlBuilder = new ActivityLogFilterUrlBuilder($this->request->url(), $this->request);
 
         $stats = $this->activityQuery->stats();
-        $created = $stats['created'];
-        $updated = $stats['updated'];
-        $deleted = $stats['deleted'];
-        $total = $stats['total'];
-        $other = $stats['other'];
+        $created = (int) ($stats['created'] ?? 0);
+        $updated = (int) ($stats['updated'] ?? 0);
+        $deleted = (int) ($stats['deleted'] ?? 0);
+        $total = (int) ($stats['total'] ?? 0);
+        $other = (int) ($stats['other'] ?? 0);
 
         $currentEvent = $filterData->event ?? '';
 

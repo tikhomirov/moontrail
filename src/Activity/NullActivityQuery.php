@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Activity;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator as PaginationPaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
@@ -19,9 +20,9 @@ final class NullActivityQuery implements ActivityQueryContract
 {
     /**
      * @param array<string, mixed> $filters
-     * @return LengthAwarePaginator<int, Model>
+     * @return LengthAwarePaginator<int, Model>|PaginationPaginator<int, Model>
      */
-    public function paginate(array $filters): LengthAwarePaginator
+    public function paginate(array $filters): LengthAwarePaginator|PaginationPaginator
     {
         $perPage = MoonTrailConfig::uiPerPage();
 
@@ -33,6 +34,9 @@ final class NullActivityQuery implements ActivityQueryContract
         return null;
     }
 
+    /**
+     * @return array{total: int, created: int, updated: int, deleted: int, other: int}
+     */
     public function stats(): array
     {
         return [

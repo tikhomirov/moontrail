@@ -205,9 +205,9 @@ final class MoonTrailConfig
 
     public static function filterCacheTtl(): int
     {
-        $raw = config('moontrail.filter_options.cache.ttl', 60);
+        $raw = config('moontrail.filter_options.cache.ttl', 3600);
 
-        return is_numeric($raw) ? max(1, (int) $raw) : 60;
+        return is_numeric($raw) ? max(1, (int) $raw) : 3600;
     }
 
     public static function filterWarnOnExpensiveQueries(): bool
@@ -255,6 +255,72 @@ final class MoonTrailConfig
     public static function uiWarnIfTailwindMissing(): bool
     {
         return (bool) config('moontrail.ui.warn_if_tailwind_missing', true);
+    }
+
+    /**
+     * Фильтры-селекты ищут значения (SlimSelect хоста). Без SlimSelect
+     * селекты остаются нативными и полностью рабочими.
+     */
+    public static function searchableFilters(): bool
+    {
+        return (bool) config('moontrail.ui.searchable_filters', true);
+    }
+
+    /**
+     * Включать колонку properties (JSON) в общий поиск. На больших таблицах
+     * LIKE по JSON — seq scan, поэтому по умолчанию выключено.
+     */
+    public static function searchInJson(): bool
+    {
+        return (bool) config('moontrail.ui.search_in_json', false);
+    }
+
+    /**
+     * statement_timeout для тяжёлых незакэшированных запросов (секунды). 0 — выключено.
+     */
+    public static function statementTimeoutSeconds(): int
+    {
+        $raw = config('moontrail.ui.statement_timeout', 30);
+
+        return is_numeric($raw) ? max(0, (int) $raw) : 30;
+    }
+
+    public static function statsCacheEnabled(): bool
+    {
+        return (bool) config('moontrail.ui.stats_cache.enabled', true);
+    }
+
+    public static function statsCacheFreshTtl(): int
+    {
+        $raw = config('moontrail.ui.stats_cache.fresh_ttl', 300);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 300;
+    }
+
+    public static function statsCacheStaleTtl(): int
+    {
+        $raw = config('moontrail.ui.stats_cache.stale_ttl', 86400);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 86400;
+    }
+
+    public static function countCacheEnabled(): bool
+    {
+        return (bool) config('moontrail.ui.count_cache.enabled', true);
+    }
+
+    public static function countCacheFreshTtl(): int
+    {
+        $raw = config('moontrail.ui.count_cache.fresh_ttl', 60);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 60;
+    }
+
+    public static function countCacheStaleTtl(): int
+    {
+        $raw = config('moontrail.ui.count_cache.stale_ttl', 21600);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 21600;
     }
 
     // -------------------------------------------------------------------------

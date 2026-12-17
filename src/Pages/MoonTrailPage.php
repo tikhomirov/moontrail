@@ -30,7 +30,8 @@ final class MoonTrailPage extends Page
 
     protected function components(): iterable
     {
-        $total = $this->activityQuery->stats()['total'];
+        $stats = $this->activityQuery->stats();
+        $total = (int) ($stats['total'] ?? 0);
 
         return [
             Box::make([
