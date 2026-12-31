@@ -61,11 +61,13 @@ it('tests service provider bindings for different activity logger drivers', func
 it('tests ModelVersion activity resolver callback set by provider', function (): void {
     $post = TestPost::query()->create(['name' => 'Provider Version Test']);
     /** @var ModelVersion $version */
-    $version = app(VersionManagerContract::class)->createVersion($post, 'created', 1);
+    $version = $post->versions()->firstOrFail();
 
     expect($version)->not->toBeNull();
     $resolved = $version->activity;
     expect($resolved)->not->toBeNull();
+    $legacy = app(VersionManagerContract::class)->createVersion($post, 'created', $version->activity_id);
+    expect($legacy->activity)->toBeNull();
 });
 
 it('tests core contracts resolved from container', function (): void {

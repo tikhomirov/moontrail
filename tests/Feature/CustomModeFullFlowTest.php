@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
@@ -10,6 +11,7 @@ use MoonShine\MoonTrail\Contracts\ActivityLoggerContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
+use MoonShine\MoonTrail\Contracts\ScopedActivityQueryContract;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
 use MoonShine\MoonTrail\Support\ActivityLogQuery;
@@ -17,6 +19,8 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestCustomActivity;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
 beforeEach(function (): void {
+    $this->allowDiscoveryFixtures();
+    $this->actingAsRecordViewer();
     Schema::dropIfExists('custom_activity_logs');
     Schema::create('custom_activity_logs', static function (Blueprint $table): void {
         $table->id();
@@ -32,9 +36,10 @@ beforeEach(function (): void {
     });
 
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
     config()->set('moontrail.activity_model', TestCustomActivity::class);
 
-    $query = new class implements ActivityQueryContract
+    $query = new class implements ScopedActivityQueryContract
     {
         public bool $paginateCalled = false;
 
@@ -138,11 +143,12 @@ it('supports custom mode full flow and resource uses query contract paginator', 
 
     expect($items)->toBeInstanceOf(LengthAwarePaginator::class)
         ->and(app(ActivityQueryContract::class))->toBeInstanceOf(ActivityQueryContract::class)
-        ->and(app(ActivityQueryContract::class)->paginateCalled)->toBeTrue()
+        ->and($items->total())->toBeGreaterThan(0)
+        ->and(app(ActivityQueryContract::class)->paginateCalled)->toBeFalse()
         ->and(app(ActivityQueryContract::class)->modelClassCalls)->toBeGreaterThanOrEqual(1);
 });
 
-it('throws explicit error on detail page when custom query returns non model-backed record', function (): void {
+it('hides custom records whose origin cannot be verified', function (): void {
     app()->forgetInstance(ActivityQueryContract::class);
     app()->forgetInstance(MoonTrailResource::class);
 
@@ -226,5 +232,5 @@ it('throws explicit error on detail page when custom query returns non model-bac
     $resource->setItem(new TestCustomActivity(['id' => 999]));
 
     expect(static fn (): mixed => $resource->findItem(orFail: true))
-        ->toThrow(RuntimeException::class, 'requires ' . ModelBackedActivityRecordContract::class);
+        ->toThrow(ModelNotFoundException::class);
 });

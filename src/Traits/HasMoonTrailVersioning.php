@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use MoonShine\MoonTrail\MoonTrailObserver;
+use MoonShine\MoonTrail\Support\ObserverRegistrar;
+use MoonShine\MoonTrail\Versioning\VersionStore;
 
 /**
  * Provides versioning capabilities (versions relation, excluded fields, rollback flag).
@@ -22,8 +23,15 @@ trait HasMoonTrailVersioning
      */
     public function versions(): MorphMany
     {
-        return $this->morphMany(ModelVersion::class, 'versionable')
-            ->orderByDesc('version');
+        $relation = $this->morphMany(ModelVersion::class, 'versionable');
+
+        if ($this->getKey() === null) {
+            $relation->whereRaw('1 = 0');
+        } else {
+            (new VersionStore)->scope($relation->getQuery(), $this);
+        }
+
+        return $relation->orderByDesc('version');
     }
 
     /**
@@ -31,8 +39,15 @@ trait HasMoonTrailVersioning
      */
     public function latestVersion(): MorphOne
     {
-        return $this->morphOne(ModelVersion::class, 'versionable')
-            ->latestOfMany('version');
+        $relation = $this->morphOne(ModelVersion::class, 'versionable');
+
+        if ($this->getKey() === null) {
+            $relation->whereRaw('1 = 0');
+        } else {
+            (new VersionStore)->scope($relation->getQuery(), $this);
+        }
+
+        return $relation->orderByDesc('version');
     }
 
     public function currentVersionNumber(): int
@@ -55,10 +70,12 @@ trait HasMoonTrailVersioning
 
     protected static function bootHasMoonTrailVersioning(): void
     {
-        static::registerModelEvent('created', MoonTrailObserver::class . '@created');
-        static::registerModelEvent('updated', MoonTrailObserver::class . '@updated');
-        static::registerModelEvent('deleted', MoonTrailObserver::class . '@deleted');
-        static::registerModelEvent('restored', MoonTrailObserver::class . '@restored');
+        ObserverRegistrar::registerCurrent();
+    }
+
+    protected function initializeHasMoonTrailVersioning(): void
+    {
+        ObserverRegistrar::registerCurrent();
     }
 
     /**

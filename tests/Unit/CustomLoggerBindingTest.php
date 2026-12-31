@@ -14,6 +14,7 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
 it('uses manually bound custom logger and query in custom mode', function (): void {
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
 
     app()->singleton(ActivityLoggerContract::class, static fn (): ActivityLoggerContract => new class implements ActivityLoggerContract
     {
@@ -66,6 +67,7 @@ it('uses manually bound custom logger and query in custom mode', function (): vo
 
 it('does not require deprecated ui/model-backed query contracts in custom mode', function (): void {
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
 
     app()->instance(ActivityQueryContract::class, new class implements ActivityQueryContract
     {
@@ -101,6 +103,7 @@ it('does not require deprecated ui/model-backed query contracts in custom mode',
 
 it('keeps deprecated compatibility binding for activity query ui contract', function (): void {
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
 
     app()->instance(ActivityQueryContract::class, new class implements ActivityQueryContract
     {

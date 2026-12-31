@@ -62,8 +62,8 @@ it('tests ActivityAuthorizationResolver gate checks and authorization exceptions
 
     // Subject type is null or invalid
     $act1 = new DatabaseActivityAdapter(new MoonTrailActivity(['subject_type' => null]));
-    expect($resolver->canView($act1))->toBeTrue();
-    $resolver->authorize($act1);
+    expect($resolver->canView($act1))->toBeFalse();
+    expect(fn () => $resolver->authorize($act1))->toThrow(AuthorizationException::class);
 
     // Subject type with deny policy
     $post = TestPost::query()->create(['name' => 'Deny Auth Post']);

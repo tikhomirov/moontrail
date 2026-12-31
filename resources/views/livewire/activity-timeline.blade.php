@@ -1,4 +1,7 @@
 <div class="space-y-6">
+    @if(!$historyAvailable)
+        <p role="status">{{ __('moontrail::ui.version_history_unavailable') }}</p>
+    @else
     <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
         <div>
             <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -75,15 +78,6 @@
                             </div>
 
                             <div class="flex items-center gap-2">
-                                @if($version->author)
-                                    <span class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                        </svg>
-                                        {{ $version->author->name ?? ('ID: ' . $version->author_id) }}
-                                    </span>
-                                @endif
-
                                 <button
                                     type="button"
                                     wire:click="selectVersion({{ $version->id }})"
@@ -108,7 +102,7 @@
                         @endif
 
                         {{-- Rollback Button (only for earlier versions) --}}
-                        @if($isSelected && $version->version < $versions->first()->version)
+                        @if($isSelected && $version->version < $versions->first()->version && $canRollback)
                             <div class="mt-4 pt-3 border-t border-indigo-100 dark:border-indigo-900/50 flex items-center justify-between">
                                 <span class="text-xs text-indigo-700 dark:text-indigo-300">
                                     {{ __('moontrail::ui.rollback_warning_note') }}
@@ -121,6 +115,8 @@
                                     {{ __('moontrail::ui.rollback_to_version', ['version' => $version->version]) }}
                                 </button>
                             </div>
+                        @elseif($isSelected && $version->version < $versions->first()->version)
+                            <p class="mt-3 text-xs text-slate-500">{{ __('moontrail::ui.rollback_version_unavailable') }}</p>
                         @endif
                     </div>
                 </div>
@@ -129,7 +125,7 @@
     @endif
 
     {{-- Rollback Confirmation Modal --}}
-    @if($confirmingRollback && $selectedVersion !== null)
+    @if($confirmingRollback && $selectedVersion !== null && $canRollback)
         <div class="fixed !mt-0 inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
              x-transition:enter="ease-out duration-200"
              x-transition:leave="ease-in duration-150">
@@ -176,5 +172,6 @@
                 </div>
             </div>
         </div>
+    @endif
     @endif
 </div>

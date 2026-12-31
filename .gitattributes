@@ -1,7 +1,6 @@
 # Distribution exclusions
 AGENTS.md                   export-ignore
 CLAUDE.md                   export-ignore
-ABOUT.md                    export-ignore
 DEVELOPMENT_CHECKLIST.md    export-ignore
 HANDOFF.md                  export-ignore
 CONTRIBUTING.md             export-ignore
@@ -15,7 +14,9 @@ pint.json                   export-ignore
 /.idea/                     export-ignore
 /.vscode/                   export-ignore
 /var/                       export-ignore
-/docs/                      export-ignore
+/docs/ARCHITECTURAL_IMPROVEMENTS_PLAN.md export-ignore
+/docs/moonshine-5-ci-and-release.md export-ignore
+/docs/page-content-space-elements.md export-ignore
 /.opencode/                 export-ignore
 /.playwright-mcp/           export-ignore
 /.claude/                   export-ignore
@@ -25,3 +26,30 @@ tui.jsonc                   export-ignore
 /tests/                     export-ignore
 *.png                       export-ignore
 /resources/assets/*.png -export-ignore
+
+# Internal development/control files and root lock are not runtime distribution.
+/.gitattributes             export-ignore
+/.gitignore                 export-ignore
+/.github/                   export-ignore
+/TASKS.md                   export-ignore
+/PROGRESS.md                export-ignore
+/*-PLAN.md                  export-ignore
+/composer.lock              export-ignore
+/vendor/                    export-ignore
+/node_modules/              export-ignore
+/.bb/                       export-ignore
+/.agents/                   export-ignore
+/.worktrees/                export-ignore
+.env*                       export-ignore
+*.pem                       export-ignore
+*.key                       export-ignore
+*.p12                       export-ignore
+*.log                       export-ignore
+auth.json                   export-ignore
+credentials.json            export-ignore
+secrets.json                export-ignore
+composer-auth.json          export-ignore
+id_rsa                      export-ignore
+id_ed25519                  export-ignore
+.npmrc                      export-ignore
+.netrc                      export-ignore

@@ -51,8 +51,7 @@ final class MoonTrailLogger
     {
         return $context + [
             'exception' => $exception::class,
-            'message'   => $exception->getMessage(),
-            'code'      => $exception->getCode(),
+            'message'   => 'MoonTrail operation failed.',
         ];
     }
 

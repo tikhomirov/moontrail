@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Adapters\Livewire\Components;
 
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Contracts\Pagination\Paginator;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Enums\ActivityEvent;
-use MoonShine\MoonTrail\Support\ActivityFilterOptionsProvider;
-use MoonShine\MoonTrail\Support\ActivityLogFilterOptions;
+use MoonShine\MoonTrail\Support\ActivityLogFilterData;
+use MoonShine\MoonTrail\Support\ActivityScopeResolver;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\SvgIcons;
 
@@ -66,7 +62,8 @@ final class ActivityIndex extends Component
     {
         $this->showKpi = $showKpi;
         $this->onlyLogName = $onlyLogName;
-        $this->attributeColumns = $this->normalizeColumns($attributeColumns);
+        // Raw JSON projections are withheld until a sanitized presentation contract exists.
+        $this->attributeColumns = [];
         $this->keepLogWithinBounds();
     }
 
@@ -150,14 +147,7 @@ final class ActivityIndex extends Component
 
     public function render(): View
     {
-        /** @var ActivityQueryContract<Model> $activityQuery */
-        $activityQuery = app(ActivityQueryContract::class);
-        $provider = app(ActivityFilterOptionsProvider::class);
-
-        if ($this->onlyLogName !== '') {
-            $provider = $provider->scopedTo($this->onlyLogName);
-        }
-        $options = new ActivityLogFilterOptions($provider);
+        $read = app(ActivityScopeResolver::class)->read(lockedLog: $this->onlyLogName !== '' ? $this->onlyLogName : null);
 
         $filters = array_filter([
             'search'       => $this->search !== '' ? $this->search : null,
@@ -168,27 +158,20 @@ final class ActivityIndex extends Component
             'date_until'   => $this->dateUntil !== '' ? $this->dateUntil : null,
         ]);
 
-        if ($this->onlyLogName !== '') {
-            $filters['locked_log'] = true;
-        }
-
-        $filters['page'] = $this->getPage();
-
-        /** @var LengthAwarePaginator<int, Model>|Paginator<int, Model> $activities */
-        $activities = $activityQuery->paginate($filters);
-        $stats = $this->showKpi && $this->onlyLogName === '' ? $activityQuery->stats() : [];
+        $activities = $read->paginate(ActivityLogFilterData::fromArray($filters), $this->getPage());
+        $stats = $this->showKpi && $this->onlyLogName === '' ? $read->stats() : [];
 
         $kpiCards = $this->buildKpiCards($stats);
 
         return view('moontrail::livewire.activity-index', [
             'activities'         => $activities,
             'kpiCards'           => $kpiCards,
-            'logNameOptions'     => $options->logNames(),
-            'eventOptions'       => $options->events(),
-            'subjectTypeOptions' => $options->subjectTypes(),
+            'logNameOptions'     => $read->options('log_name'),
+            'eventOptions'       => $read->options('event'),
+            'subjectTypeOptions' => $read->options('subject_type'),
             'dateFormat'         => MoonTrailConfig::uiDateFormat(),
             'tableColumnCount'   => $this->tableColumnCount(),
-            'attributeText'      => $this->attributeText(...),
+            'scopeAvailable'     => $read->isAvailable(),
         ]);
     }
 
@@ -201,21 +184,6 @@ final class ActivityIndex extends Component
         if (MoonTrailConfig::searchableFilters()) {
             $this->dispatch('refreshSlimSelect', selector: '.moontrail-filter-select');
         }
-    }
-
-    private function attributeText(Model $activity, string $key): string
-    {
-        $value = data_get($activity, 'properties.attributes.' . $key);
-
-        if (! is_scalar($value)) {
-            return '—';
-        }
-
-        if ((string) $value === '') {
-            return '—';
-        }
-
-        return (string) $value;
     }
 
     private function tableColumnCount(): int
@@ -292,43 +260,5 @@ final class ActivityIndex extends Component
                 'isActive' => false,
             ],
         ];
-    }
-
-    /**
-     * @param list<mixed> $columns
-     * @return list<array{key: string, label: string}>
-     */
-    private function normalizeColumns(array $columns): array
-    {
-        $normalized = [];
-
-        foreach ($columns as $column) {
-            if (! is_array($column)) {
-                continue;
-            }
-
-            $key = $column['key'] ?? null;
-            $label = $column['label'] ?? null;
-
-            if (! is_string($key)) {
-                continue;
-            }
-
-            if ($key === '') {
-                continue;
-            }
-
-            if (! is_string($label)) {
-                continue;
-            }
-
-            if ($label === '') {
-                continue;
-            }
-
-            $normalized[] = ['key' => $key, 'label' => $label];
-        }
-
-        return $normalized;
     }
 }

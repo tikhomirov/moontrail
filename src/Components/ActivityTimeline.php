@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Components;
 
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Renderable;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\Laravel\Resources\ModelResource;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Support\ActivityTimelineDataBuilder;
+use MoonShine\MoonTrail\Support\RecordAuthorizationResolver;
+use MoonShine\MoonTrail\Support\VersionViewMetadata;
 use MoonShine\MoonTrail\Versioning\RollbackAuthorizationResolver;
 use MoonShine\UI\Components\MoonShineComponent;
 use MoonShine\UI\Traits\WithLabel;
@@ -27,6 +31,8 @@ final class ActivityTimeline extends MoonShineComponent
 
     /** @var list<ModelVersion>|null */
     private ?array $presetVersions = null;
+
+    private ?Model $presetSubject = null;
 
     public function __construct(
         Closure|string $label,
@@ -61,11 +67,21 @@ final class ActivityTimeline extends MoonShineComponent
     /**
      * @param list<ModelVersion> $versions
      */
-    public function setVersions(array $versions): static
+    public function setVersions(array $versions, ?Model $subject = null): static
     {
         $this->presetVersions = $versions;
+        $this->presetSubject = $subject;
 
         return $this;
+    }
+
+    public function render(): Renderable|Closure|string
+    {
+        // MoonShine's prepared view may contain authorization-sensitive version
+        // metadata. Never reuse that cached view after a policy or origin change.
+        $this->flushRenderCache();
+
+        return parent::render();
     }
 
     /**
@@ -73,8 +89,23 @@ final class ActivityTimeline extends MoonShineComponent
      */
     protected function viewData(): array
     {
-        $canRollback = $this->showRollback && $this->resolveCanRollback();
+        if (! app(RecordAuthorizationResolver::class)->versionHistoryAvailable()) {
+            return [
+                'historyAvailable' => false,
+                'label'            => $this->getLabel(),
+                'versions'         => [],
+                'showDiff'         => false,
+                'showRollback'     => false,
+                'canRollback'      => false,
+                'showRollbackHint' => false,
+                'minVersionId'     => null,
+                'currentVersionId' => null,
+                'changesCount'     => [],
+            ];
+        }
+
         $versions = $this->resolveVersions();
+        $canRollback = $this->showRollback && $versions !== [] && $this->resolveCanRollback();
 
         // Each snapshot holds the model state after that version was saved.
         // The newest version equals the current state, so rolling back to it
@@ -91,6 +122,7 @@ final class ActivityTimeline extends MoonShineComponent
         $dataBuilder = app(ActivityTimelineDataBuilder::class);
 
         return [
+            'historyAvailable' => true,
             'label'            => $this->getLabel(),
             'versions'         => $versions,
             'showDiff'         => $this->showDiff,
@@ -124,25 +156,53 @@ final class ActivityTimeline extends MoonShineComponent
      */
     private function resolveVersions(): array
     {
-        if ($this->presetVersions !== null) {
-            return $this->presetVersions;
-        }
+        $authorization = app(RecordAuthorizationResolver::class);
 
         $item = $this->getCurrentModel();
+
+        if ($this->resource instanceof ModelResource && ! $item instanceof Model && $this->presetVersions !== null && $this->presetVersions !== []) {
+            throw new AuthorizationException('Viewing this record is denied.');
+        }
+
+        $item ??= $this->presetSubject;
+
+        if ($this->presetVersions !== null) {
+            $versions = [];
+
+            foreach ($this->presetVersions as $version) {
+                $authorization->assertConnection($version);
+                $key = $version->getKey();
+
+                if (! $version->exists || (! is_int($key) && ! is_string($key))) {
+                    throw new AuthorizationException('Viewing this record is denied.');
+                }
+
+                $item ??= $authorization->subject($version->versionable_type, $version->versionable_id);
+
+                $subjectKey = $item->getKey();
+
+                if ((! is_int($subjectKey) && ! is_string($subjectKey))
+                    || $version->versionable_type !== $item->getMorphClass()
+                    || (string) $version->versionable_id !== (string) $subjectKey) {
+                    throw new AuthorizationException('Viewing this record is denied.');
+                }
+
+                $versions[] = VersionViewMetadata::from($authorization->versionMetadata($version, $item));
+            }
+
+            return $versions;
+        }
 
         if (! $item instanceof Model) {
             return [];
         }
 
-        /** @var list<ModelVersion> */
-        return ModelVersion::query()
-            ->where('versionable_type', $item->getMorphClass())
-            ->where('versionable_id', $item->getKey())
-            ->with('author')
+        return array_values($authorization->versions($item)
             ->latest('version')
             ->limit($this->limit)
-            ->get()
-            ->all();
+            ->get(VersionViewMetadata::COLUMNS)
+            ->map(VersionViewMetadata::from(...))
+            ->all());
     }
 
     private function getCurrentModel(): ?Model
@@ -160,12 +220,18 @@ final class ActivityTimeline extends MoonShineComponent
 
     private function resolveCanRollback(): bool
     {
-        $model = $this->getCurrentModel();
+        // The authorized detail presenter supplies a verified subject without a
+        // resource. A resource with no current model must never use that fallback.
+        $model = $this->resource === null ? $this->presetSubject : $this->getCurrentModel();
 
         if (! $model instanceof Model) {
             return false;
         }
 
-        return app(RollbackAuthorizationResolver::class)->canRollback($model);
+        $authorization = app(RecordAuthorizationResolver::class);
+        $authorization->authorizeModel($model);
+        $fresh = $authorization->subject($model->getMorphClass(), $model->getKey(), current: true);
+
+        return app(RollbackAuthorizationResolver::class)->canRollback($fresh);
     }
 }

@@ -5,7 +5,7 @@ description: Integrate or review MoonTrail in an existing Laravel application wh
 
 # Integrate MoonTrail into a Laravel application
 
-Work in the host application. Follow its AGENTS.md, test conventions and deployment process. Change application files only. Treat vendor files as read-only.
+Work in the host application. Follow its AGENTS.md, test conventions, Dandy-style concise code and deployment process. Change application files only. Treat vendor files as read-only.
 
 ## Inspect before editing
 
@@ -16,7 +16,7 @@ Work in the host application. Follow its AGENTS.md, test conventions and deploym
 ## Choose the smallest integration
 
 - If absent, run `composer require tikhomirov/moontrail` using the host's runtime. Review the dependency diff. Reuse existing config. To customize missing config, run `php artisan vendor:publish --tag=moontrail-config` once. Never force overwrite. Review `php artisan migrate:status` and pending changes before migrating a local test database. Leave production migrations for the deployment process.
-- Default to headless. The auto logger selects Spatie when installed and the native database otherwise. Verify the selected table exists. Set MOONTRAIL_LOGGER=database in the host's configuration if native logging is required. Check cached config. Preserve existing custom bindings.
+- Default to headless. The auto logger selects Spatie when installed and the native database otherwise. Verify the selected table exists and is prepared: for stock Spatie use its host-owned migrations, then moontrail:prepare-activity --logger=spatie --database=<actual-connection> in a frozen backed-up maintenance window. Set MOONTRAIL_LOGGER=database in the host's configuration if native logging is required. Check cached config. Preserve existing custom bindings.
 - For snapshots add the following trait inside the selected model. Include the method only when activity rows are also requested and existing Spatie or custom observers do not already write them.
 
 ```php
@@ -28,9 +28,9 @@ public function shouldMoonTrailLogActivity(): bool
 }
 ```
 
-- Avoid duplicate registration in auto_track_models. The HasMoonTrail convenience trait requires Spatie. Review sensitive fields separately for snapshots, activity payloads and rendered diffs. Check the host model's hidden fields and moontrail.ui.hidden_fields and moontrail.sensitive_hide settings. Avoid storing secrets even if the UI masks them.
-- For an existing MoonShine panel select ui_adapter=moonshine and follow the installed WithMoonTrailTab trait and resource conventions. For Livewire 3 select livewire and mount components only inside authorized views. Scope queries to the tenant and enforce access on each request. Skip optional dependencies unless the requested UI requires them.
-- For restores, authorize the specific model first. Call the built-in RollbackService with targetVersion and expectedCurrentVersion from the confirmed preview. Validate allowed fields. On conflict, refresh the preview and request confirmation again. Never retry with a silently updated version.
+- Avoid duplicate registration in auto_track_models. The HasMoonTrail convenience trait requires Spatie. Review sensitive fields separately for snapshots, activity payloads and rendered diffs. Check the host model's hidden fields and moontrail.ui.hidden_fields and moontrail.sensitive_hide settings. Protected fields are recursively omitted; keep historical rules for legacy read protection, not retroactive deletion.
+- For an existing MoonShine panel select ui_adapter=moonshine and follow the installed WithMoonTrailTab trait and resource conventions. For Livewire 3 select livewire and mount components only inside authorized views. Attest a truly physically isolated connection; configure the actual guard, trusted types, per-record view/archive and separate rollback permissions. Global lists require ActivityScopeProvider. No automatic multi-tenant guarantee; leave shared or unknown origin denied. MoonShine ^4.18.2 or ^5.0 only (5 requires PHP 8.4); Laravel 11 EOL legacy only. Never expose raw relation/DTO reads. Skip optional dependencies unless the requested UI requires them.
+- For restores, authorize the specific model first. Use ConfirmedRollbackContract issue/confirm for the same authorized target with trusted server session/context; bind RollbackRulesProvider with server validation rules. Never treat a raw RollbackService call as a user-facing endpoint. Any isolated log configuration disables version history and rollback. Validate allowed fields; protected current values must remain intact. On conflict, refresh the preview and request confirmation again. Never retry with a silently updated version.
 
 ## Verify and report
 

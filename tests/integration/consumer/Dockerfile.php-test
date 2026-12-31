@@ -1,0 +1,11 @@
+# Supply official Docker Hub image references with exact digests; no app source,
+# host Composer configuration, secrets or production volumes in this build context.
+ARG PHP_BASE
+ARG COMPOSER_BASE
+FROM ${COMPOSER_BASE} AS composer
+FROM ${PHP_BASE}
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && docker-php-ext-install -j2 bcmath \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer

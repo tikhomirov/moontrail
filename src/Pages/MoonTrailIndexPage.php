@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Pages;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use MoonShine\Contracts\Core\DependencyInjection\CoreContract;
 use MoonShine\Contracts\UI\ComponentContract;
 use MoonShine\Contracts\UI\FieldContract;
 use MoonShine\Laravel\Pages\Crud\IndexPage;
-use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Enums\ActivityEvent;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
-use MoonShine\MoonTrail\Support\ActivityLogFilterOptions;
 use MoonShine\MoonTrail\Support\ActivityLogFilterUrlBuilder;
+use MoonShine\MoonTrail\Support\ActivityScopeResolver;
 use MoonShine\MoonTrail\Support\StylesheetAsset;
 use MoonShine\MoonTrail\Support\SvgIcons;
 use MoonShine\MoonTrail\Support\WrapsPageComponentsInSpaceElements;
@@ -34,14 +32,9 @@ final class MoonTrailIndexPage extends IndexPage
 {
     use WrapsPageComponentsInSpaceElements;
 
-    /**
-     * @param ActivityQueryContract<Model> $activityQuery
-     */
     public function __construct(
         CoreContract $core,
         private readonly Request $request,
-        private readonly ActivityLogFilterOptions $filterOptions,
-        private readonly ActivityQueryContract $activityQuery,
     ) {
         parent::__construct($core);
     }
@@ -56,23 +49,19 @@ final class MoonTrailIndexPage extends IndexPage
      */
     protected function filters(): iterable
     {
-        $options = $this->filterOptions;
+        $options = app(ActivityScopeResolver::class)->read();
 
         return [
             Select::make((string) __('moontrail::ui.field_log'), 'log_name')
-                ->options($options->logNames())
+                ->options($options->options('log_name'))
                 ->nullable(),
             Select::make((string) __('moontrail::ui.field_event'), 'event')
-                ->options($options->events())
+                ->options($options->options('event'))
                 ->nullable(),
             Select::make((string) __('moontrail::ui.field_subject_type'), 'subject_type')
-                ->options($options->subjectTypes())
+                ->options($options->options('subject_type'))
                 ->nullable(),
             Text::make((string) __('moontrail::ui.field_subject_id'), 'subject_id'),
-            Select::make((string) __('moontrail::ui.field_causer_type'), 'causer_type')
-                ->options($options->causerTypes())
-                ->nullable(),
-            Text::make((string) __('moontrail::ui.field_causer_id'), 'causer_id'),
             Date::make((string) __('moontrail::ui.filter_date_from'), 'date_from'),
             Date::make((string) __('moontrail::ui.filter_date_until'), 'date_until'),
         ];
@@ -118,14 +107,15 @@ final class MoonTrailIndexPage extends IndexPage
     {
         $filterData = ActivityLogFilterData::fromRequestStrict($this->request);
 
-        $eventOptions = [];
+        $read = app(ActivityScopeResolver::class)->read();
+        $eventOptions = $read->options('event');
 
-        foreach (ActivityEvent::cases() as $case) {
-            $eventOptions[$case->value] = $case->label();
+        foreach ($eventOptions as $value => $label) {
+            $eventOptions[$value] = ActivityEvent::tryFrom((string) $value)?->label() ?? $label;
         }
 
         return view('moontrail-moonshine::pages.index-filters', [
-            'logNameOptions'   => $this->filterOptions->logNames(),
+            'logNameOptions'   => $read->options('log_name'),
             'eventOptions'     => $eventOptions,
             'currentLogName'   => $filterData->logName ?? '',
             'currentEvent'     => $filterData->event ?? '',
@@ -169,7 +159,12 @@ final class MoonTrailIndexPage extends IndexPage
         $filterData = ActivityLogFilterData::fromRequestStrict($this->request);
         $urlBuilder = new ActivityLogFilterUrlBuilder($this->request->url(), $this->request);
 
-        $stats = $this->activityQuery->stats();
+        $read = app(ActivityScopeResolver::class)->read();
+        $stats = $read->stats();
+
+        if (! $read->isAvailable()) {
+            return '<p>' . e((string) __('moontrail::ui.scope_unavailable')) . '</p>';
+        }
         $created = (int) ($stats['created'] ?? 0);
         $updated = (int) ($stats['updated'] ?? 0);
         $deleted = (int) ($stats['deleted'] ?? 0);

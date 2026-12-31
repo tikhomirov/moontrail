@@ -14,6 +14,7 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
+    $this->allowDiscoveryFixtures();
     config()->set('moontrail.ui_adapter', 'livewire');
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 
@@ -72,7 +73,7 @@ it('keeps native selects when searchable_filters is disabled', function (): void
     ]);
 
     $html = Livewire::actingAs($admin)->test(ActivityIndex::class)
-        ->assertSee('Created Post A')
+        ->assertSee('TestPost #' . $post->getKey())->assertDontSee('Created Post A')
         ->html();
 
     expect($html)

@@ -60,7 +60,7 @@ final class ActivityDetailModal extends Component
         if ($this->isOpen && $this->activityId !== null && $errorMessage === null) {
             /** @var ActivityQueryContract<Model> $activityQuery */
             $activityQuery = app(ActivityQueryContract::class);
-            $record = $activityQuery->find($this->activityId);
+            $record = app(ActivityAuthorizationResolver::class)->find($activityQuery, $this->activityId);
 
             if (! $record instanceof ActivityRecordContract) {
                 $errorMessage = __('moontrail::ui.no_records_found');
@@ -79,10 +79,12 @@ final class ActivityDetailModal extends Component
                         $errorMessage = __('moontrail::ui.no_records_found');
                     }
                 } catch (AuthorizationException) {
-                    $errorMessage = __('moontrail::ui.rollback_denied_hint');
+                    $errorMessage = __('moontrail::ui.no_records_found');
                 }
             }
         }
+
+        $this->errorMessage = is_string($errorMessage) ? $errorMessage : null;
 
         return view('moontrail::livewire.activity-detail-modal', [
             'general'      => $general,

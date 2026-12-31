@@ -25,7 +25,7 @@ components (`livewire`) or headless (`headless`). Logging is pluggable:
 ```
 Your Laravel App
  └── tikhomirov/moontrail (this package; activity_logger: auto | spatie | database | none | custom)
-      ├── moonshine/moonshine ^4.8 || ^5.0   (optional; MoonShine UI adapter, 5.x needs PHP 8.4)
+      ├── moonshine/moonshine ^4.18.2 || ^5.0   (optional; MoonShine UI adapter, 5.x needs PHP 8.4)
       ├── livewire/livewire ^3.0             (optional; Livewire UI adapter)
       └── spatie/laravel-activitylog ^4.7    (optional; used by the auto/spatie logger)
 ```

@@ -2,17 +2,23 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Renderable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\MoonTrail\Components\ActivityTimeline;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Tests\Fixtures\AllowRollbackPolicy;
+use MoonShine\MoonTrail\Tests\Fixtures\DenyRollbackPolicy;
 use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPostResource;
+use MoonShine\MoonTrail\Versioning\VersionManager;
 
 beforeEach(function (): void {
+    $this->actingAsRecordViewer();
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 });
 
@@ -65,17 +71,10 @@ it('renders show diff button when activity_id is present', function (): void {
 
 it('does not render show diff button when activity_id is missing', function (): void {
     $post = TestPost::query()->create(['name' => 'Standalone']);
+    $post->versions()->delete();
 
-    $version = new ModelVersion([
-        'versionable_type'    => $post->getMorphClass(),
-        'versionable_id'      => $post->getKey(),
-        'version'             => 1,
-        'snapshot'            => ['name' => 'Standalone'],
-        'activity_id'         => null,
-        'event'               => 'created',
-        'is_rollback'         => false,
-        'rollback_to_version' => null,
-    ]);
+    $version = app(VersionManager::class)->createVersion($post, 'created');
+    $version->update(['activity_id' => null]);
 
     $component = ActivityTimeline::make('History')->setVersions([$version]);
     $html = (string) $component->render();
@@ -187,7 +186,7 @@ it('renders no_history message when no versions exist', function (): void {
 });
 
 it('shows no-rights hint for older versions when canRollback is false and showRollback is true', function (): void {
-    // Default TestPost: isRollbackAllowed() = false, no authenticated user.
+    // Explicit viewer has view permission but no rollback permission.
     $post = TestPost::query()->create(['name' => 'Test']);
     $post->update(['name' => 'Changed once']);
     $post->update(['name' => 'Changed twice']);
@@ -229,4 +228,69 @@ it('does not show no-rights hint for the current version', function (): void {
 
     expect($html)->not->toContain(__('moontrail::ui.rollback_denied_hint'))
         ->and($html)->not->toContain(__('moontrail::ui.rollback_to_version', ['version' => 1]));
+});
+
+it('offers rollback in an authorized standalone timeline only for its explicit verified preset subject', function (): void {
+    Gate::policy(TestPost::class, AllowRollbackPolicy::class);
+    $post = TestPost::query()->create(['name' => 'Original']);
+    $post->update(['name' => 'Current']);
+    $versions = $post->versions()->latest('version')->get()->all();
+
+    $component = ActivityTimeline::make('History')->setVersions($versions, $post);
+    expect((string) $component->render())
+        ->toContain('ms-al-btn-rollback')
+        ->toContain(__('moontrail::ui.rollback_confirm_title'));
+
+    expect((string) ActivityTimeline::make('History')->setVersions($versions)->render())
+        ->not->toContain('ms-al-btn-rollback');
+    expect((string) ActivityTimeline::make('History')->setVersions([], $post)->render())
+        ->not->toContain('ms-al-btn-rollback');
+
+    $viewOnly = new class
+    {
+        public function view(object $actor, TestPost $subject): bool
+        {
+            return true;
+        }
+
+        public function rollback(object $actor, TestPost $subject): bool
+        {
+            return false;
+        }
+    };
+    Gate::policy(TestPost::class, $viewOnly::class);
+    expect((string) $component->render())
+        ->not->toContain('ms-al-btn-rollback');
+
+    $currentOnly = new class
+    {
+        public function view(object $actor, TestPost $subject): bool
+        {
+            return true;
+        }
+
+        public function rollback(object $actor, TestPost $subject): bool
+        {
+            return $subject->name === 'Current';
+        }
+    };
+    Gate::policy(TestPost::class, $currentOnly::class);
+    expect((string) $component->render())->toContain('ms-al-btn-rollback');
+    DB::table($post->getTable())->where('id', $post->getKey())->update(['name' => 'Changed']);
+    expect($post->name)->toBe('Current')
+        ->and((string) $component->render())->not->toContain('ms-al-btn-rollback');
+    DB::table($post->getTable())->where('id', $post->getKey())->update(['name' => 'Current']);
+
+    Gate::policy(TestPost::class, AllowRollbackPolicy::class);
+    $other = TestPost::query()->create(['name' => 'Other']);
+    expect(fn (): Renderable|Closure|string => ActivityTimeline::make('History')->setVersions($versions, $other)->render())
+        ->toThrow(AuthorizationException::class);
+    expect(fn (): Renderable|Closure|string => ActivityTimeline::make('History', app(TestPostResource::class)->setItem(null))->setVersions($versions, $post)->render())
+        ->toThrow(AuthorizationException::class);
+    config(['moontrail.isolated_log_names' => ['private']]);
+    expect((string) $component->render())
+        ->not->toContain('ms-al-btn-rollback');
+    config(['moontrail.isolated_log_names' => []]);
+    Gate::policy(TestPost::class, DenyRollbackPolicy::class);
+    expect(fn (): Renderable|Closure|string => $component->render())->toThrow(AuthorizationException::class);
 });

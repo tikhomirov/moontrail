@@ -7,7 +7,7 @@ namespace MoonShine\MoonTrail\Support;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schema;
+use MoonShine\MoonTrail\Versioning\VersionIdentity;
 use Throwable;
 
 /**
@@ -47,10 +47,10 @@ final class ActivityLogQuery
 
         if ($filters->subjectId !== null) {
             $builder->where(static function (Builder $query) use ($builder, $filters): void {
-                $query->where('subject_id', $filters->subjectId);
+                ExactReadPredicate::where($query, 'subject_id', $filters->subjectId);
 
                 if (self::hasColumn($builder, 'model_id')) {
-                    $query->orWhere('model_id', $filters->subjectId);
+                    $query->orWhere(static fn (Builder $exact): Builder => ExactReadPredicate::where($exact, 'model_id', $filters->subjectId));
                 }
             });
         }
@@ -60,7 +60,7 @@ final class ActivityLogQuery
         }
 
         if ($filters->causerId !== null) {
-            $builder->where('causer_id', $filters->causerId);
+            ExactReadPredicate::where($builder, 'causer_id', $filters->causerId);
         }
 
         $dateFrom = $this->parseDate($filters->dateFrom);
@@ -79,11 +79,9 @@ final class ActivityLogQuery
             $search = $filters->search;
             $like = '%' . $search . '%';
 
-            preg_match_all('/\d+/', $search, $numericMatches);
-            /** @var list<string> $numericIds */
-            $numericIds = array_unique($numericMatches[0]);
+            $ids = VersionIdentity::searchKeys($search);
 
-            $builder->where(static function (Builder $query) use ($like, $numericIds): void {
+            $builder->where(static function (Builder $query) use ($like, $ids): void {
                 $query
                     ->where('description', 'like', $like)
                     ->orWhere('event', 'like', $like)
@@ -96,9 +94,9 @@ final class ActivityLogQuery
                     $query->orWhere('properties', 'like', $like);
                 }
 
-                if ($numericIds !== []) {
-                    $query->orWhereIn('subject_id', $numericIds)
-                        ->orWhereIn('causer_id', $numericIds);
+                foreach ($ids as $id) {
+                    $query->orWhere(static fn (Builder $exact): Builder => ExactReadPredicate::where($exact, 'subject_id', $id));
+                    $query->orWhere(static fn (Builder $exact): Builder => ExactReadPredicate::where($exact, 'causer_id', $id));
                 }
             });
         }
@@ -132,9 +130,12 @@ final class ActivityLogQuery
      */
     private static function hasColumn(Builder $builder, string $column): bool
     {
+        // Laravel schema inspection uses the write PDO. Keep legacy-column reads
+        // on that same PDO rather than assuming replica schemas are synchronized.
+        $builder->getQuery()->useWritePdo();
         $table = $builder->getModel()->getTable();
 
-        return Schema::hasColumn($table, $column);
+        return $builder->getModel()->getConnection()->getSchemaBuilder()->hasColumn($table, $column);
     }
 
     private function visibleLogName(ActivityLogFilterData $filters): ?string

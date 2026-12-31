@@ -1,5 +1,29 @@
-<div x-data="{ open: false, versionId: null, versionNum: null, versionAt: null }"
-     @open-rollback-modal.window="open = true; versionId = $event.detail.versionId; versionNum = $event.detail.versionNum; versionAt = $event.detail.versionAt ?? null"
+<div x-data="{
+    open: false, versionId: null, versionNum: null, versionAt: null,
+    confirmation: null, previewError: false, previewRequest: 0,
+    async preview(detail) {
+        this.open = true;
+        this.versionId = detail.versionId;
+        this.versionNum = detail.versionNum;
+        this.versionAt = detail.versionAt ?? null;
+        this.confirmation = null;
+        this.previewError = false;
+        const request = ++this.previewRequest;
+        try {
+            const response = await fetch(@js(route('moonshine.moontrail.rollback.preview')), {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                body: JSON.stringify({ modelVersion: this.versionId }),
+            });
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            if (this.open && this.previewRequest === request) this.confirmation = result.confirmation;
+        } catch {
+            if (this.previewRequest === request) this.previewError = true;
+        }
+    }
+}"
+     @open-rollback-modal.window="preview($event.detail)"
      @keydown.escape.window="open = false">
 
     <template x-teleport="body">
@@ -49,6 +73,7 @@
                     <p>{{ __('moontrail::ui.rollback_confirm_history_warning') }}</p>
                 </div>
 
+                <p x-show="previewError" role="alert" class="text-red-600">{{ __('moontrail::ui.rollback_error_conflict') }}</p>
                 {{-- Action buttons --}}
                 <div class="flex items-center justify-end gap-3">
                     <button type="button"
@@ -61,7 +86,8 @@
                     <form method="POST" action="{{ route('moonshine.moontrail.rollback') }}">
                         @csrf
                         <input type="hidden" name="modelVersion" :value="versionId">
-                        <button type="submit"
+                        <input type="hidden" name="confirmation" :value="confirmation">
+                        <button type="submit" :disabled="!confirmation"
                                 class="btn btn-error inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 active:bg-red-800 transition-colors duration-150 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>

@@ -92,7 +92,7 @@ beforeEach(function (): void {
 
 // ─── stats cache ───────────────────────────────────────────────────────────
 
-it('caches stats so the second call does not run SQL', function (): void {
+it('does not share stats for an untrusted in-memory transaction', function (): void {
     $post = TestPost::query()->create(['name' => 'A']);
     createActivitiesForCacheTests($post);
 
@@ -111,7 +111,7 @@ it('caches stats so the second call does not run SQL', function (): void {
     expect($first['total'])->toBeGreaterThanOrEqual(3)
         ->and($second)->toBe($first)
         ->and($sqlsAfterFirst)->toBeGreaterThan(0)
-        ->and($sqlsAfterSecond)->toBe($sqlsAfterFirst);
+        ->and($sqlsAfterSecond)->toBeGreaterThan($sqlsAfterFirst);
 });
 
 it('hides kpi stats and logs a warning when the aggregate fails', function (): void {
@@ -171,7 +171,7 @@ it('skips stats cache when disabled', function (): void {
 
 // ─── count cache ───────────────────────────────────────────────────────────
 
-it('caches the pagination count so the second page does not run count(*)', function (): void {
+it('does not cache pagination count for an untrusted in-memory transaction', function (): void {
     $post = TestPost::query()->create(['name' => 'A']);
     createActivitiesForCacheTests($post);
 
@@ -192,10 +192,10 @@ it('caches the pagination count so the second page does not run count(*)', funct
     expect($first)->toBeInstanceOf(LengthAwarePaginator::class)
         ->and($second->total())->toBe($first->total())
         ->and($countAfterFirst)->toBe(1)
-        ->and($countAfterSecond)->toBe($countAfterFirst);
+        ->and($countAfterSecond)->toBeGreaterThan($countAfterFirst);
 });
 
-it('accepts a string total from plain-numeric cache backends', function (): void {
+it('ignores a legacy unscoped numeric total', function (): void {
     // RedisStore хранит числа без сериализации и возвращает их строкой —
     // resolveTotal должен нормализовать тип, а не падать с TypeError.
     $post = TestPost::query()->create(['name' => 'A']);
@@ -212,7 +212,7 @@ it('accepts a string total from plain-numeric cache backends', function (): void
         md5((string) json_encode($keyData)),
     );
 
-    Cache::put($countKey, '3');
+    Cache::put($countKey, '99');
 
     $paginator = $query->paginate(['event' => 'created']);
 
@@ -249,8 +249,9 @@ it('keeps length-aware pagination when count cache is disabled but count works',
     expect((new SpatieActivityQuery)->paginate(['event' => 'created']))->toBeInstanceOf(LengthAwarePaginator::class);
 });
 
-it('caches count for the native database query as well', function (): void {
+it('does not cache native count for an untrusted in-memory transaction', function (): void {
     config()->set('moontrail.activity_logger', 'database');
+    restartMoonTrailRuntimeFixture();
     config()->set('moontrail.activity_model', MoonTrailActivity::class);
 
     // Пересоздаём биндинг под драйвер database.
@@ -274,7 +275,7 @@ it('caches count for the native database query as well', function (): void {
     $query->paginate(['event' => 'created']);
 
     expect($countAfterFirst)->toBe(1)
-        ->and($countQueries)->toBe($countAfterFirst);
+        ->and($countQueries)->toBeGreaterThan($countAfterFirst);
 });
 
 // ─── search without JSON ───────────────────────────────────────────────────

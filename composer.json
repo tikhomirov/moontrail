@@ -29,15 +29,16 @@
     },
     "require": {
         "php": "^8.2",
-        "illuminate/support": "^11.0 || ^12.0 || ^13.0"
+        "laravel/framework": "^11.0 || ^12.0 || ^13.0",
+        "brick/math": "^0.9.3 || ^0.10.2 || ^0.11 || ^0.12 || ^0.13 || ^0.14 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0"
     },
     "suggest": {
-        "moonshine/moonshine": "Optional MoonShine admin UI (^4.8 or ^5.0). MoonShine 5 requires PHP 8.4.",
+        "moonshine/moonshine": "Optional MoonShine admin UI (^4.18.2 or ^5.0). MoonShine 5 requires PHP 8.4.",
         "livewire/livewire": "Livewire and Blade UI (^3.0)",
         "spatie/laravel-activitylog": "Optional activity backend for spatie or auto mode (^4.7)"
     },
     "require-dev": {
-        "moonshine/moonshine": "^4.8 || ^5.0",
+        "moonshine/moonshine": "^4.18.2 || ^5.0",
         "livewire/livewire": "^3.0",
         "spatie/laravel-activitylog": "^4.7",
         "orchestra/testbench": "^9.0 || ^10.0 || ^11.0",

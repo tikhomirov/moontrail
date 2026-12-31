@@ -1,12 +1,22 @@
 # Changelog
 
-## 1.4.0 - 2026-12-31
+## 1.4.0 — Unreleased
 
 - Cancel a rollback when an Eloquent listener vetoes saving the restored model.
 - Add Laravel Boost guidelines and an integration skill for existing applications.
 - Add English and Russian Livewire screenshots, updated quick starts and reference guides.
 - Localize the current version label and align the rollback overlay with the viewport.
 - Refresh development dependencies and verify MoonShine 5 locally.
+
+### Security and compatibility
+
+- Default-deny record authorization with exact isolated origin, guard and subject policy; separately scoped discovery, isolated activity permissions and explicit unavailable mixed-log version history.
+- Recursively omit protected data from built-in activity/version writes and safe legacy rendering; safe rollback merges current protected values. No retroactive raw-data cleanup or automatic tenant isolation.
+- Durable monotonic version ledger, exact mixed decimal/UUID/ULID identity and legacy quarantine; additive migrations, immutable owned activity provenance, permanent retired correlation receipts and backup manifest/epoch recovery.
+- Transaction-bound rollback and confirmation, one-time encrypted five-minute token, locked reauthorization, safe validation and post-commit notifications. External storage and custom raw APIs remain trusted.
+- Explicit Laravel/Brick Math runtime dependencies, headless default, supported MoonShine 4.18.2–4.x / 5.x (PHP 8.4+ for 5.x), safe stock Spatie preparation and observer lifecycle; protected raw-query cache fencing and PostgreSQL query guard.
+- Portable pinned CI and installed ZIP acceptance across measured Laravel/PHP/UI/database combinations; real 1.3.2 upgrade/recovery, browser and Redis lanes. Laravel 11 legacy/EOL only; unsafe historical MoonShine excluded. Final release acceptance and hosted CI not claimed.
+- Updated [upgrade and recovery instructions](docs/upgrade.md), [record boundary](docs/security-record-boundary.md) and English/Russian reference guides.
 
 ## 1.3.2 - 2026-12-18
 

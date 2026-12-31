@@ -2,6 +2,9 @@
     @php
         $searchableFilters = \MoonShine\MoonTrail\Support\MoonTrailConfig::searchableFilters();
     @endphp
+    @unless($scopeAvailable)
+        <p>{{ __('moontrail::ui.scope_unavailable') }}</p>
+    @endunless
     {{-- KPI Cards --}}
     @if(!empty($kpiCards))
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -213,13 +216,7 @@
                         <th class="py-3 px-4">{{ __('moontrail::ui.field_event') }}</th>
                         <th class="py-3 px-4">{{ __('moontrail::ui.field_subject') }}</th>
                         <th class="py-3 px-4">{{ __('moontrail::ui.field_causer') }}</th>
-                        @if($attributeColumns === [])
-                            <th class="py-3 px-4">{{ __('moontrail::ui.field_log') }}</th>
-                        @else
-                            @foreach($attributeColumns as $column)
-                                <th class="py-3 px-4">{{ $column['label'] }}</th>
-                            @endforeach
-                        @endif
+                        <th class="py-3 px-4">{{ __('moontrail::ui.field_log') }}</th>
                         <th class="py-3 px-4">{{ __('moontrail::ui.field_description') }}</th>
                         <th class="py-3 px-4 text-right">{{ __('moontrail::ui.actions') }}</th>
                     </tr>
@@ -229,7 +226,7 @@
                         @php
                             $subjectType = $activity->subject_type ?? null;
                             $subjectId = $activity->subject_id ?? null;
-                            $subjectName = $activity->subject?->name ?? ($subjectType ? class_basename($subjectType) . ' #' . $subjectId : '—');
+                            $subjectName = $subjectType ? class_basename($subjectType) . ' #' . $subjectId : '—';
                             $hasSubject = $subjectType && $subjectId;
                         @endphp
                         <tr wire:key="act-row-{{ $activity->id }}" class="hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition-colors">
@@ -253,31 +250,13 @@
                                 @endif
                             </td>
                             <td class="py-3 px-4 whitespace-nowrap">
-                                @if($activity->causer)
-                                    <span class="font-medium text-slate-800 dark:text-slate-200">
-                                        {{ $activity->causer->name ?? $activity->causer->email ?? ('ID: ' . $activity->causer_id) }}
-                                    </span>
-                                @else
-                                    <span class="text-slate-400 italic">{{ __('moontrail::ui.system') }}</span>
-                                @endif
+                                —
                             </td>
-                            @if($attributeColumns === [])
                             <td class="py-3 px-4 whitespace-nowrap">
-                                @if(!empty($activity->log_name))
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                                        {{ $activity->log_name }}
-                                    </span>
-                                @else
-                                    <span class="text-slate-400">—</span>
-                                @endif
+                                {{ $activity->log_name ?? '—' }}
                             </td>
-                            @else
-                                @foreach($attributeColumns as $column)
-                                    <td class="py-3 px-4">{{ $attributeText($activity, $column['key']) }}</td>
-                                @endforeach
-                            @endif
-                            <td class="py-3 px-4 max-w-xs truncate" title="{{ $activity->description }}">
-                                {{ $activity->description ?? '—' }}
+                            <td class="py-3 px-4 max-w-xs truncate" title="{{ \MoonShine\MoonTrail\Support\SafeAuditLabels::eventLabel($activity->event) }}">
+                                {{ \MoonShine\MoonTrail\Support\SafeAuditLabels::eventLabel($activity->event) ?? '—' }}
                             </td>
                             <td class="py-3 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5 justify-end">
@@ -328,7 +307,7 @@
                                 <svg class="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                 </svg>
-                                <p class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ __('moontrail::ui.no_records_found') }}</p>
+                                <p class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ $scopeAvailable ? __('moontrail::ui.no_records_found') : __('moontrail::ui.scope_unavailable') }}</p>
                             </td>
                         </tr>
                     @endforelse

@@ -5,14 +5,44 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Tests;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use MoonShine\MoonTrail\MoonTrailServiceProvider;
+use Illuminate\Support\Facades\Gate;
+use Livewire\LivewireServiceProvider;
+use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\Laravel\Providers\MoonShineServiceProvider;
+use MoonShine\MoonTrail\Contracts\ActivityScopeProvider;
+use MoonShine\MoonTrail\MoonTrailServiceProvider;
+use MoonShine\MoonTrail\Tests\Fixtures\RecordViewPolicy;
+use MoonShine\MoonTrail\Tests\Fixtures\TestActivityScopeProvider;
+use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
+use MoonShine\MoonTrail\Tests\Fixtures\TestAutoTrackedPost;
+use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Activitylog\ActivitylogServiceProvider as SpatieActivitylogServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
     use RefreshDatabase;
+
+    /** Explicit trusted fixture: a viewer on the single isolated SQLite test database. */
+    public function actingAsRecordViewer(): void
+    {
+        $user = TestAdmin::query()->create([
+            'name'  => 'Record viewer',
+            'email' => 'record-viewer@example.test',
+        ]);
+        $this->actingAs($user, MoonShineAuth::getGuardName());
+        Gate::policy(TestPost::class, RecordViewPolicy::class);
+        Gate::policy(TestAutoTrackedPost::class, RecordViewPolicy::class);
+    }
+
+    /** Explicitly opt synthetic UI fixtures into discovery; never a production default. */
+    public function allowDiscoveryFixtures(): void
+    {
+        app()->instance(ActivityScopeProvider::class, new TestActivityScopeProvider);
+        Gate::policy(TestPost::class, RecordViewPolicy::class);
+        Gate::policy(TestAutoTrackedPost::class, RecordViewPolicy::class);
+        Gate::policy(TestAdmin::class, RecordViewPolicy::class);
+    }
 
     /**
      * UI-адаптер пакета для тестового приложения.
@@ -41,8 +71,8 @@ abstract class TestCase extends Orchestra
         $providers[] = SpatieActivitylogServiceProvider::class;
         $providers[] = MoonTrailServiceProvider::class;
 
-        if (class_exists(\Livewire\LivewireServiceProvider::class)) {
-            $providers[] = \Livewire\LivewireServiceProvider::class;
+        if (class_exists(LivewireServiceProvider::class)) {
+            $providers[] = LivewireServiceProvider::class;
         }
 
         return $providers;
@@ -70,6 +100,7 @@ abstract class TestCase extends Orchestra
 
         $app['config']->set('activitylog.table_name', 'activity_log');
         $app['config']->set('activitylog.database_connection', 'testing');
+        $app['config']->set('moontrail.authorization.isolated_connection', 'testing');
         $app['config']->set('moontrail.ui_adapter', $this->uiAdapter());
         $app['config']->set('moontrail.activity_logger', 'spatie');
     }

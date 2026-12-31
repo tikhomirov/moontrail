@@ -9,16 +9,19 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use MoonShine\MoonTrail\Relations\VerifiedVersionActivity;
+use MoonShine\MoonTrail\Support\ActivityRuntime;
+use MoonShine\MoonTrail\Versioning\VersionStore;
 
 /**
  * @property int $id
  * @property string $versionable_type
- * @property int $versionable_id
+ * @property int|string $versionable_id
  * @property int $version
  * @property array<string, mixed> $snapshot
  * @property int|null $activity_id
  * @property string|null $author_type
- * @property int|null $author_id
+ * @property int|string|null $author_id
  * @property string $event
  * @property bool $is_rollback
  * @property int|null $rollback_to_version
@@ -28,6 +31,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 final class ModelVersion extends Model
 {
     protected $table = 'model_versions';
+
+    protected $hidden = ['activity_provenance', 'activity_correlation'];
 
     protected $fillable = [
         'versionable_type',
@@ -47,6 +52,8 @@ final class ModelVersion extends Model
      */
     protected $casts = [
         'snapshot'            => 'array',
+        'activity_provenance' => 'array',
+        'activity_id'         => 'integer',
         'is_rollback'         => 'boolean',
         'version'             => 'integer',
         'rollback_to_version' => 'integer',
@@ -68,6 +75,8 @@ final class ModelVersion extends Model
     /** @return MorphTo<Model, $this> */
     public function versionable(): MorphTo
     {
+        (new VersionStore)->referenceSubject($this);
+
         return $this->morphTo();
     }
 
@@ -77,15 +86,18 @@ final class ModelVersion extends Model
         return $this->morphTo();
     }
 
-    /** @return BelongsTo<Model, $this> */
+    /** @return BelongsTo<Model, ModelVersion> */
     public function activity(): BelongsTo
     {
         /** @var class-string<Model> $activityModel */
         $activityModel = self::$activityModelResolver instanceof Closure
             ? (self::$activityModelResolver)()
-            : MoonTrailActivity::class;
+            : ActivityRuntime::current()->activityModel;
 
-        return $this->belongsTo($activityModel, 'activity_id');
+        // Keep the low-level query empty even if trusted code accesses its builder directly.
+        $prototype = new $activityModel;
+
+        return new VerifiedVersionActivity($prototype->newQuery()->whereRaw('1 = 0'), $this, 'activity_id', $prototype->getKeyName(), 'activity');
     }
 
     /**
@@ -94,8 +106,6 @@ final class ModelVersion extends Model
      */
     public function scopeForModel(Builder $query, Model $model): Builder
     {
-        return $query
-            ->where('versionable_type', $model->getMorphClass())
-            ->where('versionable_id', $model->getKey());
+        return (new VersionStore)->scope($query, $model);
     }
 }

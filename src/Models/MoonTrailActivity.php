@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
+use MoonShine\MoonTrail\Versioning\VersionIdentity;
 
 /**
  * Native activity log model — used when Spatie is not installed.
@@ -31,6 +32,8 @@ final class MoonTrailActivity extends Model implements ActivityRecordContract
     public $timestamps = false;
 
     protected $table = 'moontrail_activity_log';
+
+    protected $hidden = ['moontrail_correlation', 'moontrail_version_binding'];
 
     protected $fillable = [
         'log_name',
@@ -75,11 +78,20 @@ final class MoonTrailActivity extends Model implements ActivityRecordContract
 
     public function getSubjectIdAttribute(mixed $value): mixed
     {
-        if ($value !== null && $value !== '') {
-            return $value;
-        }
+        $value = $value !== null && $value !== '' ? $value : ($this->attributes['model_id'] ?? null);
 
-        return $this->attributes['model_id'] ?? null;
+        // Maintain legacy numeric accessor semantics without changing raw fingerprint bytes.
+        return is_string($value) && VersionIdentity::decimal($value) ? (int) $value : $value;
+    }
+
+    public function getModelIdAttribute(mixed $value): mixed
+    {
+        return is_string($value) && VersionIdentity::decimal($value) ? (int) $value : $value;
+    }
+
+    public function getCauserIdAttribute(mixed $value): mixed
+    {
+        return is_string($value) && VersionIdentity::decimal($value) ? (int) $value : $value;
     }
 
     public function setSubjectTypeAttribute(?string $value): void

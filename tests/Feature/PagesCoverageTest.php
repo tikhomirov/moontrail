@@ -10,6 +10,7 @@ use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
 beforeEach(function (): void {
+    $this->actingAsRecordViewer();
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 });
 

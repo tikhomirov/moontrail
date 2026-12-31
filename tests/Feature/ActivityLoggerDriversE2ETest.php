@@ -8,6 +8,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
 use MoonShine\MoonTrail\Contracts\ActivityLoggerContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
+use MoonShine\MoonTrail\Contracts\ScopedActivityQueryContract;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
 use MoonShine\MoonTrail\Tests\Fixtures\TestCustomActivity;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
@@ -18,8 +19,13 @@ $resetDriverBindings = static function (): void {
     app()->forgetInstance(ActivityQueryContract::class);
 };
 
+beforeEach(function (): void {
+    $this->actingAsRecordViewer();
+});
+
 it('supports e2e flow in spatie mode', function () use ($resetDriverBindings): void {
     config()->set('moontrail.activity_logger', 'spatie');
+    restartMoonTrailRuntimeFixture();
     $resetDriverBindings();
 
     $post = TestPost::query()->create(['name' => 'Before', 'body' => 'Body']);
@@ -46,6 +52,7 @@ it('supports e2e flow in spatie mode', function () use ($resetDriverBindings): v
 
 it('supports e2e flow in database mode', function () use ($resetDriverBindings): void {
     config()->set('moontrail.activity_logger', 'database');
+    restartMoonTrailRuntimeFixture();
     $resetDriverBindings();
 
     $post = TestPost::query()->create(['name' => 'Before', 'body' => 'Body']);
@@ -86,6 +93,7 @@ it('supports e2e flow in custom mode', function () use ($resetDriverBindings): v
     });
 
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
     config()->set('moontrail.activity_model', TestCustomActivity::class);
     $resetDriverBindings();
 
@@ -112,7 +120,7 @@ it('supports e2e flow in custom mode', function () use ($resetDriverBindings): v
         }
     });
 
-    app()->instance(ActivityQueryContract::class, new class implements ActivityQueryContract
+    app()->instance(ActivityQueryContract::class, new class implements ScopedActivityQueryContract
     {
         public function paginate(array $filters): LengthAwarePaginator
         {
@@ -184,6 +192,7 @@ it('supports e2e flow in custom mode', function () use ($resetDriverBindings): v
 
 it('does not crash in none mode and returns empty query results', function () use ($resetDriverBindings): void {
     config()->set('moontrail.activity_logger', 'none');
+    restartMoonTrailRuntimeFixture();
     $resetDriverBindings();
 
     $post = TestPost::query()->create(['name' => 'Before', 'body' => 'Body']);

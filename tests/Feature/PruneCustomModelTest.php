@@ -30,6 +30,7 @@ beforeEach(function (): void {
     });
 
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
     config()->set('moontrail.activity_model', TestCustomActivity::class);
     config()->set('moontrail.pruning.retention_days', 5);
 

@@ -6,13 +6,20 @@ namespace MoonShine\MoonTrail\Console\Commands;
 
 use DateTimeInterface;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Schema;
 use MoonShine\MoonTrail\Models\ModelVersion;
+use MoonShine\MoonTrail\Models\MoonTrailActivity;
+use MoonShine\MoonTrail\Provenance\SpentActivityClaims;
 use MoonShine\MoonTrail\Support\ActivityModelResolver;
+use MoonShine\MoonTrail\Support\ActivityRuntime;
+use MoonShine\MoonTrail\Support\ExactReadPredicate;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\MoonTrailLogger;
+use MoonShine\MoonTrail\Support\OwnedActivitySchema;
+use MoonShine\MoonTrail\Versioning\VersionStore;
 use RuntimeException;
+use Spatie\Activitylog\Models\Activity;
 
 final class PruneMoonTrailCommand extends Command
 {
@@ -67,25 +74,7 @@ final class PruneMoonTrailCommand extends Command
 
     private function pruneModelVersions(DateTimeInterface $cutoff, ?string $modelClass): int
     {
-        $query = ModelVersion::query()->where('created_at', '<', $cutoff);
-
-        if ($modelClass !== null) {
-            $query->where('versionable_type', $modelClass);
-        }
-
-        $count = $query->count();
-
-        if ($count === 0) {
-            $this->components->info("Pruned 0 model version(s) older than {$cutoff->format('Y-m-d')}.");
-
-            return 0;
-        }
-
-        $chunkSize = 1000;
-        do {
-            $deleted = (clone $query)->limit($chunkSize)->delete();
-        } while ($deleted > 0);
-
+        $count = (new VersionStore)->pruneBefore($cutoff, $modelClass);
         $this->components->info("Pruned {$count} model version(s) older than {$cutoff->format('Y-m-d')}.");
 
         return $count;
@@ -93,37 +82,74 @@ final class PruneMoonTrailCommand extends Command
 
     private function pruneActivityLog(DateTimeInterface $cutoff, ?string $modelClass): int
     {
+        if (ActivityRuntime::current()->resolvedDriver === 'none') {
+            return 0;
+        }
         $activityModel = $this->activityModelResolver->resolveModelClass();
         /** @var class-string<Model> $activityModel */
         $query = $activityModel::query()->where('created_at', '<', $cutoff);
-        $table = (new $activityModel)->getTable();
+        $prototype = new $activityModel;
 
-        if ($modelClass !== null) {
-            $query->where(static function ($builder) use ($modelClass, $table): void {
-                $builder->where('subject_type', $modelClass);
-
-                if (Schema::hasColumn($table, 'model_type')) {
-                    $builder->orWhere('model_type', $modelClass);
-                }
-            });
-        }
-
-        $count = $query->count();
-
-        if ($count === 0) {
-            $this->components->info("Pruned 0 activity log record(s) older than {$cutoff->format('Y-m-d')}.");
-
+        if (! $prototype->getConnection()->getSchemaBuilder()->hasColumns($prototype->getTable(), ['created_at', 'subject_type'])) {
             return 0;
         }
 
-        $chunkSize = 1000;
-        do {
-            $deleted = (clone $query)->limit($chunkSize)->delete();
-        } while ($deleted > 0);
+        if ($modelClass !== null) {
+            ExactReadPredicate::where($query, 'subject_type', $modelClass);
+        }
+
+        $count = 0;
+
+        if (in_array($prototype::class, [MoonTrailActivity::class, Activity::class], true)) {
+            OwnedActivitySchema::assertReady($prototype);
+            do {
+                $deleted = $this->pruneOwnedActivityBatch($query, $prototype);
+                $count += $deleted;
+            } while ($deleted > 0);
+        } else {
+            // Custom activity storage is host-owned, not package provenance.
+            do {
+                $deleted = (clone $query)->limit(1000)->toBase()->delete();
+                $count += $deleted;
+            } while ($deleted > 0);
+        }
 
         $this->components->info("Pruned {$count} activity log record(s) older than {$cutoff->format('Y-m-d')}.");
 
         return $count;
+    }
+
+    /** @param Builder<Model> $query */
+    private function pruneOwnedActivityBatch(Builder $query, Model $prototype): int
+    {
+        $connection = $prototype->getConnection();
+
+        return $connection->transaction(function () use ($query, $prototype, $connection): int {
+            if ($connection === (new ModelVersion)->getConnection() && $connection->getSchemaBuilder()->hasTable('moontrail_version_store')) {
+                if ($connection->getDriverName() === 'sqlite') {
+                    $connection->table('moontrail_version_store')->where('id', 1)->update(['ready' => $connection->raw('ready')]);
+                }
+                (new VersionStore)->uuid($connection, current: true);
+            }
+            $rows = (clone $query)->withoutEagerLoads()->reorder($prototype->getKeyName())->limit(1000)->lockForUpdate()
+                ->get([$prototype->getKeyName(), 'moontrail_correlation', 'moontrail_version_binding']);
+
+            if ($rows->isEmpty()) {
+                return 0;
+            }
+            $claims = new SpentActivityClaims;
+
+            foreach ($rows as $activity) {
+                $claims->retire($activity);
+            }
+            $deleted = (clone $query)->whereKey($rows->modelKeys())->toBase()->delete();
+
+            if ($deleted !== $rows->count()) {
+                throw new RuntimeException('Activity retention changed before commit.');
+            }
+
+            return $deleted;
+        });
     }
 
     private function validateFlags(bool $versionsOnly, bool $activityOnly): void

@@ -3,14 +3,18 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
+use MoonShine\MoonTrail\Support\MoonShineUiSupport;
 
 beforeEach(function (): void {
-    $this->app->useConfigPath(sys_get_temp_dir() . '/moontrail-install-' . uniqid());
+    $root = sys_get_temp_dir() . '/moontrail-install-' . uniqid();
+    $this->app->useConfigPath($root . '/config');
+    $this->app->useDatabasePath($root . '/database');
     File::ensureDirectoryExists(config_path());
+    File::ensureDirectoryExists(database_path('migrations'));
 });
 
 afterEach(function (): void {
-    File::deleteDirectory(config_path());
+    File::deleteDirectory(dirname(config_path()));
 });
 
 it('publishes configuration and only version migrations for spatie', function (): void {
@@ -19,6 +23,9 @@ it('publishes configuration and only version migrations for spatie', function ()
 
     expect(File::exists(config_path('moontrail.php')))->toBeTrue()
         ->and(File::exists(database_path('migrations/2024_01_01_000001_create_model_versions_table.php')))->toBeTrue()
+        ->and(File::exists(database_path('migrations/2026_12_31_000006_create_rollback_consumptions.php')))->toBeTrue()
+        ->and(File::exists(database_path('migrations/2026_12_31_000008_widen_version_identity_keys.php')))->toBeTrue()
+        ->and(File::exists(database_path('migrations/2026_12_31_000007_add_activity_provenance.php')))->toBeFalse()
         ->and(File::exists(database_path('migrations/2024_01_01_000002_create_moontrail_activity_log_table.php')))->toBeFalse()
         ->and(File::get(config_path('moontrail.php')))->toContain("'ui_adapter' => 'headless'");
 });
@@ -42,4 +49,13 @@ it('rejects unsupported adapters before publishing files', function (): void {
         ->assertExitCode(1);
 
     expect(File::exists(config_path('moontrail.php')) ? File::get(config_path('moontrail.php')) : null)->toBe($before);
+});
+
+it('rejects installing unsupported MoonShine UI before publishing anything', function (): void {
+    app()->instance(MoonShineUiSupport::class, new MoonShineUiSupport(static fn (): string => '4.8.0.0'));
+    $this->artisan('moontrail:install', ['--no-interaction' => true, '--ui' => 'moonshine', '--logger' => 'database'])
+        ->expectsOutputToContain('^4.18.2 or ^5.0')
+        ->assertExitCode(1);
+    expect(File::exists(config_path('moontrail.php')))->toBeFalse()
+        ->and(File::files(database_path('migrations')))->toBe([]);
 });

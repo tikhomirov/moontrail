@@ -17,11 +17,11 @@ and rollback for Laravel applications. UI is pluggable via `ui_adapter` (`headle
 
 **Minimum PHP:** 8.2 (`composer.json`)
 
-**Target Laravel:** 11.x–13.x. MoonShine stays optional (`moonshine/moonshine ^4.8 || ^5.0`). MoonShine 5 requires PHP 8.4.
+**Target Laravel:** 11.x–13.x. MoonShine stays optional (`moonshine/moonshine ^4.18.2 || ^5.0`). MoonShine 5 requires PHP 8.4.
 
 **Core dependencies:**
 
-- `moonshine/moonshine ^4.8 || ^5.0`
+- `moonshine/moonshine ^4.18.2 || ^5.0`
 - `spatie/laravel-activitylog ^4.7`
 
 ## 2) Commands (local)

@@ -12,10 +12,10 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
-use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
 use MoonShine\MoonTrail\Diff\DiffComputer;
 use MoonShine\MoonTrail\Support\ActivityAuthorizationResolver;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
+use MoonShine\MoonTrail\Support\SafeAuditLabels;
 
 final class ActivityDiffModal extends Component
 {
@@ -55,37 +55,29 @@ final class ActivityDiffModal extends Component
         if ($this->isOpen && $this->activityId !== null && $errorMessage === null) {
             /** @var ActivityQueryContract<Model> $activityQuery */
             $activityQuery = app(ActivityQueryContract::class);
-            $record = $activityQuery->find($this->activityId);
+            $record = app(ActivityAuthorizationResolver::class)->find($activityQuery, $this->activityId);
 
             if (! $record instanceof ActivityRecordContract) {
                 $errorMessage = __('moontrail::ui.no_records_found');
             } else {
                 try {
                     app(ActivityAuthorizationResolver::class)->authorize($record);
-                    $changes = DiffComputer::fromActivity($record);
-                    $event = $record->getEvent();
-                    $description = $record->getDescription();
+                    $changes = DiffComputer::fromAuthorizedActivity($record);
+                    $event = SafeAuditLabels::event($record->getEvent());
+                    $description = SafeAuditLabels::eventLabel($record->getEvent());
                     $date = $record->getCreatedAt()->format(MoonTrailConfig::uiDateFormat());
-
-                    $rawModel = $record instanceof ModelBackedActivityRecordContract ? $record->model() : null;
-                    $causerObj = $rawModel?->getAttribute('causer');
-                    $causerId = $record->getCauserId();
-                    $causer = is_object($causerObj) && isset($causerObj->name)
-                        ? (string) $causerObj->name
-                        : (is_scalar($causerId) && (string) $causerId !== '' ? ('ID: ' . $causerId) : __('moontrail::ui.system'));
 
                     $rawSubjectType = $record->getSubjectType();
                     $subjectType = is_string($rawSubjectType) ? class_basename($rawSubjectType) : '—';
-                    $subjectObj = $rawModel?->getAttribute('subject');
                     $subjectId = $record->getSubjectId();
-                    $subjectName = is_object($subjectObj) && isset($subjectObj->name)
-                        ? (string) $subjectObj->name
-                        : ($subjectType . ' #' . (is_scalar($subjectId) ? (string) $subjectId : ''));
+                    $subjectName = $subjectType . ' #' . (is_scalar($subjectId) ? (string) $subjectId : '');
                 } catch (AuthorizationException) {
-                    $errorMessage = __('moontrail::ui.rollback_denied_hint');
+                    $errorMessage = __('moontrail::ui.no_records_found');
                 }
             }
         }
+
+        $this->errorMessage = is_string($errorMessage) ? $errorMessage : null;
 
         return view('moontrail::livewire.activity-diff-modal', [
             'changes'      => $changes,

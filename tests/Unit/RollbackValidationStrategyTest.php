@@ -48,7 +48,7 @@ it('rollback fails with ValidationException when rules fail', function (): void 
         ->toThrow(ValidationException::class);
 });
 
-it('rollback succeeds with require_rules=true and no rules (empty validation passes)', function (): void {
+it('rollback denies missing rules when require_rules=true', function (): void {
     config([
         'moontrail.rollback.validate'      => true,
         'moontrail.rollback.require_rules' => true,
@@ -58,9 +58,6 @@ it('rollback succeeds with require_rules=true and no rules (empty validation pas
     $manager = app(VersionManager::class);
     $manager->createVersion($post, 'created');
 
-    // With validation=required and no rules, validation runs with empty rules and passes
-    app(RollbackService::class)->rollback($post, 1);
-
-    $post->refresh();
-    expect($post->name)->toBe('Original');
+    expect(fn () => app(RollbackService::class)->rollback($post, 1))->toThrow(ValidationException::class);
+    expect($post->fresh()->name)->toBe('Original');
 });

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Pages;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Support\Renderable;
+use Illuminate\Database\Eloquent\Model;
 use MoonShine\Contracts\Core\ResourceContract;
 use MoonShine\Contracts\UI\ComponentContract;
 use MoonShine\Laravel\Pages\Crud\DetailPage;
+use MoonShine\MoonTrail\Support\ActivityAuthorizationResolver;
+use MoonShine\MoonTrail\Support\ActivityRecordFactory;
 use MoonShine\MoonTrail\Support\StylesheetAsset;
 use MoonShine\UI\Components\FlexibleRender;
 use MoonShine\UI\Components\Layout\Box;
@@ -32,6 +36,18 @@ final class MoonTrailDetailPage extends DetailPage
 
         if (! $resource instanceof ResourceContract) {
             return [Box::make([])];
+        }
+
+        $rawItem = $item instanceof Model ? $item : $resource->getItem();
+
+        if (! $rawItem instanceof Model) {
+            abort(404);
+        }
+
+        try {
+            app(ActivityAuthorizationResolver::class)->authorize(app(ActivityRecordFactory::class)->fromModel($rawItem));
+        } catch (AuthorizationException) {
+            abort(404);
         }
 
         $caster = $resource->getCaster();

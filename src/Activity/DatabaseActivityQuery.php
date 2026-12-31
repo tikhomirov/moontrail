@@ -9,24 +9,23 @@ use Illuminate\Contracts\Pagination\Paginator as PaginationPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator as BaseLengthAwarePaginator;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
-use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
+use MoonShine\MoonTrail\Contracts\ScopedActivityQueryContract;
+use MoonShine\MoonTrail\Exceptions\QueryGuardStateException;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
+use MoonShine\MoonTrail\Support\ActivityCacheScope;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
 use MoonShine\MoonTrail\Support\ActivityLogQuery;
 use MoonShine\MoonTrail\Support\ActivityStatsSummary;
-use MoonShine\MoonTrail\Support\FlexibleCache;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\QueryGuard;
 use Throwable;
 
 /**
- * @implements ActivityQueryContract<MoonTrailActivity>
+ * @implements ScopedActivityQueryContract<MoonTrailActivity>
  */
-final class DatabaseActivityQuery implements ActivityQueryContract
+final class DatabaseActivityQuery implements ScopedActivityQueryContract
 {
     /**
      * @param array<string, mixed> $filters
@@ -65,16 +64,16 @@ final class DatabaseActivityQuery implements ActivityQueryContract
 
     public function find(int|string $id): ?ActivityRecordContract
     {
-        $activity = MoonTrailActivity::query()->with(['subject', 'causer'])->find($id);
+        $activity = MoonTrailActivity::query()->find($id);
 
         return $activity instanceof MoonTrailActivity ? new DatabaseActivityAdapter($activity) : null;
     }
 
     public function stats(): array
     {
-        $table = (new MoonTrailActivity)->getTable();
+        $model = new MoonTrailActivity;
 
-        if (! Schema::hasTable($table)) {
+        if (! $model->getConnection()->getSchemaBuilder()->hasTable($model->getTable())) {
             return ['total' => 0, 'created' => 0, 'updated' => 0, 'deleted' => 0, 'other' => 0];
         }
 
@@ -82,8 +81,8 @@ final class DatabaseActivityQuery implements ActivityQueryContract
             return $this->computeStats() ?? [];
         }
 
-        $stats = FlexibleCache::remember(
-            $this->statsCacheKey(),
+        $stats = ActivityCacheScope::remember(
+            static fn (): Model => new MoonTrailActivity, self::class, 'stats', [],
             MoonTrailConfig::statsCacheFreshTtl(),
             MoonTrailConfig::statsCacheStaleTtl(),
             fn (): ?array => $this->computeStats(),
@@ -116,27 +115,27 @@ final class DatabaseActivityQuery implements ActivityQueryContract
             $query->where('log_name', $logName);
         }
 
+        if ($column === 'subject_type') {
+            $query->getQuery()->useWritePdo();
+        }
+        $actual = $query->distinct()->whereNotNull($column)->toBase();
         /** @var list<string> $values */
-        $values = QueryGuard::withStatementTimeout(static fn (): array => $query
-            ->distinct()
-            ->whereNotNull($column)
-            ->pluck($column)
+        $values = QueryGuard::withStatementTimeout($actual, static fn ($guarded): array => $guarded->pluck($column)
             ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
             ->values()
             ->all());
 
-        if ($column === 'subject_type' && Schema::hasColumn($table, 'model_type')) {
+        if ($column === 'subject_type' && $query->getModel()->getConnection()->getSchemaBuilder()->hasColumn($table, 'model_type')) {
             $legacyQuery = MoonTrailActivity::query();
+            $legacyQuery->getQuery()->useWritePdo();
 
             if (is_string($logName) && $logName !== '') {
                 $legacyQuery->where('log_name', $logName);
             }
 
+            $actualLegacy = $legacyQuery->distinct()->whereNotNull('model_type')->toBase();
             /** @var list<string> $legacy */
-            $legacy = QueryGuard::withStatementTimeout(static fn (): array => $legacyQuery
-                ->distinct()
-                ->whereNotNull('model_type')
-                ->pluck('model_type')
+            $legacy = QueryGuard::withStatementTimeout($actualLegacy, static fn ($guarded): array => $guarded->pluck('model_type')
                 ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
                 ->values()
                 ->all());
@@ -173,8 +172,8 @@ final class DatabaseActivityQuery implements ActivityQueryContract
          *
          * @var int|string|null $total
          */
-        $total = FlexibleCache::remember(
-            $this->countCacheKey($filterData),
+        $total = ActivityCacheScope::remember(
+            static fn (): Model => new MoonTrailActivity, self::class, 'count', ['filters' => $filterData->toArray(), 'locked_log' => $filterData->lockedLog],
             MoonTrailConfig::countCacheFreshTtl(),
             MoonTrailConfig::countCacheStaleTtl(),
             fn (): ?int => $this->computeCount($filterData),
@@ -189,35 +188,20 @@ final class DatabaseActivityQuery implements ActivityQueryContract
     private function computeCount(ActivityLogFilterData $filterData): ?int
     {
         try {
-            $raw = QueryGuard::withStatementTimeout(
-                fn (): int => (new ActivityLogQuery)->apply(MoonTrailActivity::query(), $filterData)->count(),
-            );
+            $query = (new ActivityLogQuery)->apply(MoonTrailActivity::query(), $filterData);
+            $actual = $query->toBase();
 
-            return is_numeric($raw) ? (int) $raw : 0;
+            return QueryGuard::withStatementTimeout($actual, static fn ($guarded): int => $guarded->count());
+        } catch (QueryGuardStateException $failure) {
+            throw $failure;
         } catch (Throwable $e) {
             Log::warning('MoonTrail activity count query failed; falling back to simple pagination.', [
                 'table'     => (new MoonTrailActivity)->getTable(),
-                'exception' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
 
             return null;
         }
-    }
-
-    /**
-     * Ключ кэша счётчика: меняется вместе с фильтрами (кроме page).
-     */
-    private function countCacheKey(ActivityLogFilterData $filterData): string
-    {
-        $keyData = $filterData->toArray();
-        $keyData['locked_log'] = $filterData->lockedLog;
-
-        return sprintf(
-            'moontrail:count:%s:%s:%s',
-            MoonTrailConfig::activityDriver(),
-            md5($this->modelClass()),
-            md5((string) json_encode($keyData)),
-        );
     }
 
     /**
@@ -229,37 +213,22 @@ final class DatabaseActivityQuery implements ActivityQueryContract
     private function computeStats(): ?array
     {
         try {
+            $query = (new ActivityLogQuery)->excludeIsolated(MoonTrailActivity::query());
+            $actual = $query->selectRaw('event, count(*) as cnt')->groupBy('event')->toBase();
             /** @var array<string, int> $eventCounts */
-            $eventCounts = QueryGuard::withStatementTimeout(
-                fn (): array => (new ActivityLogQuery)->excludeIsolated(MoonTrailActivity::query())
-                    ->selectRaw('event, count(*) as cnt')
-                    ->groupBy('event')
-                    ->pluck('cnt', 'event')
-                    ->all(),
-            );
+            $eventCounts = QueryGuard::withStatementTimeout($actual, static fn ($guarded): array => $guarded->pluck('cnt', 'event')->all());
+        } catch (QueryGuardStateException $failure) {
+            throw $failure;
         } catch (Throwable $e) {
             Log::warning('MoonTrail stats query failed; KPI cards are hidden.', [
                 'table'     => (new MoonTrailActivity)->getTable(),
-                'exception' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
 
             return null;
         }
 
         return ActivityStatsSummary::fromEventCounts($eventCounts);
-    }
-
-    /**
-     * Ключ кэша stats: меняется при смене драйвера, модели и изолированных журналов.
-     */
-    private function statsCacheKey(): string
-    {
-        return sprintf(
-            'moontrail:stats:%s:%s:%s',
-            MoonTrailConfig::activityDriver(),
-            md5($this->modelClass()),
-            md5((string) json_encode(MoonTrailConfig::isolatedLogNames())),
-        );
     }
 
     private function warnDistinctValuesIfLarge(Model $model, string $column): void
@@ -274,33 +243,32 @@ final class DatabaseActivityQuery implements ActivityQueryContract
             return;
         }
 
-        static $warned = [];
-        $table = $model->getTable();
-        $key = $table . ':' . $column;
+        // A bounded subquery counts at most threshold+1 rows, on the actual builder connection.
+        ActivityCacheScope::remember(
+            static fn (): Model => new MoonTrailActivity, self::class, 'distinct-probe', ['column' => $column, 'threshold' => $threshold], 86400, 86400,
+            static function () use ($model, $column, $threshold): ?int {
+                try {
+                    $source = $model->newQuery()->select('id')->limit($threshold + 1)->toBase();
+                    $query = $source->newQuery()->fromSub($source, 'moontrail_probe');
 
-        if (isset($warned[$key])) {
-            return;
-        }
+                    if ($source->useWritePdo) {
+                        $query->useWritePdo();
+                    }
+                    $count = QueryGuard::withStatementTimeout($query, static fn ($guarded): int => $guarded->count());
 
-        // Проба дорогая на больших таблицах — не чаще раза в сутки на таблицу.
-        /** @var int $probeCount */
-        $probeCount = Cache::remember(
-            'moontrail:distinct-probe:' . md5($table),
-            86400,
-            fn (): int => (int) $model::query()->limit($threshold + 1)->count(),
+                    if ($count > $threshold) {
+                        Log::warning('MoonTrail distinctValues() may be expensive on large activity table.', [
+                            'table' => $model->getTable(), 'column' => $column, 'threshold' => $threshold, 'sample_count' => $count,
+                        ]);
+                    }
+
+                    return $count;
+                } catch (QueryGuardStateException $failure) {
+                    throw $failure;
+                } catch (Throwable) {
+                    return null;
+                }
+            },
         );
-
-        if ($probeCount <= $threshold) {
-            return;
-        }
-
-        $warned[$key] = true;
-
-        Log::warning('MoonTrail distinctValues() may be expensive on large activity table.', [
-            'table'        => $table,
-            'column'       => $column,
-            'threshold'    => $threshold,
-            'sample_count' => $probeCount,
-        ]);
     }
 }
