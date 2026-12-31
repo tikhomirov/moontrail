@@ -163,7 +163,10 @@ final readonly class RollbackService implements RollbackStrategyContract
                         }
 
                         $freshModel->fill($payload);
-                        $freshModel->save();
+
+                        if (! $freshModel->save()) {
+                            throw new RollbackCancelledException('Saving the restored model was cancelled.');
+                        }
 
                         $rollbackVersion = $this->versionManager->createVersion(
                             model: $freshModel,

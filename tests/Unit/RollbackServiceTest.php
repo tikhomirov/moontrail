@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Validation\ValidationException;
+use MoonShine\MoonTrail\Exceptions\ModelVersionNotFoundException;
+use MoonShine\MoonTrail\Exceptions\RollbackCancelledException;
 use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Versioning\RollbackService;
@@ -44,7 +47,7 @@ it('throws ModelVersionNotFoundException for non-existent version', function ():
     $service = app(RollbackService::class);
 
     expect(fn () => $service->rollback($post, 99))
-        ->toThrow(\MoonShine\MoonTrail\Exceptions\ModelVersionNotFoundException::class);
+        ->toThrow(ModelVersionNotFoundException::class);
 });
 
 it('creates a rollback version with is_rollback=true after rollback', function (): void {
@@ -92,7 +95,7 @@ it('validates payload against provided rules and throws on failure', function ()
     $service = app(RollbackService::class);
 
     expect(fn () => $service->rollback($post, 1, rules: ['name' => 'min:100']))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 });
 
 it('rolls back and restores soft-deleted model', function (): void {
@@ -120,4 +123,18 @@ it('rolls back and restores soft-deleted model', function (): void {
         ->and($restored?->trashed())->toBeFalse()
         ->and($restored?->name)->toBe('Original Name')
         ->and($restored?->versions()->first()?->is_rollback)->toBeTrue();
+});
+
+it('cancels rollback without recording a version when saving is vetoed', function (): void {
+    $post = TestPost::query()->create(['name' => 'Original']);
+    $post->update(['name' => 'Current']);
+    $before = $post->currentVersionNumber();
+
+    TestPost::saving(static fn (): bool => false);
+
+    expect(fn () => app(RollbackService::class)->rollback($post, 1))
+        ->toThrow(RollbackCancelledException::class);
+
+    expect($post->fresh()->name)->toBe('Current')
+        ->and($post->currentVersionNumber())->toBe($before);
 });
