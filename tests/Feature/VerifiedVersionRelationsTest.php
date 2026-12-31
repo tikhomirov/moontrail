@@ -240,3 +240,14 @@ it('rejects polymorphic correlated inverse existence before ordinary morph join 
         ->and(fn () => ModelVersion::query()->whereHasMorph('versionable', '*')->get())->toThrow(BadMethodCallException::class, 'Correlated version subject')
         ->and(fn () => ModelVersion::query()->withCount('versionable')->get())->toThrow(BadMethodCallException::class, 'Correlated version subject');
 });
+
+it('supports verified direct history windows but rejects ambiguous eager windows', function (): void {
+    $post = TestPost::query()->create(['name' => 'Example']);
+    $manager = app(VersionManager::class);
+    $manager->createVersion($post, 'created');
+    $manager->createVersion($post, 'updated');
+    expect($post->versions()->limit(1)->get()->pluck('version')->all())->toBe([2])
+        ->and($post->versions()->take(1)->get()->pluck('version')->all())->toBe([2])
+        ->and($post->versions()->skip(1)->take(1)->get()->pluck('version')->all())->toBe([1])
+        ->and(fn () => TestPost::query()->with(['versions' => static fn ($query) => $query->limit(1)])->get())->toThrow(BadMethodCallException::class, 'eager query composition');
+});

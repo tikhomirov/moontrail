@@ -72,6 +72,7 @@ trait VerifiedVersionRelation
             'select', 'where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween',
             'whereDate', 'whereKey', 'whereKeyNot', 'orderBy', 'orderByDesc', 'reorder', 'latest', 'oldest',
             'with', 'without', 'count', 'exists', 'doesntExist', 'pluck', 'value', 'max', 'min', 'sum', 'avg',
+            'offset', 'skip',
         ], true)) {
             throw new BadMethodCallException('Unsupported verified version relation query composition.');
         }
