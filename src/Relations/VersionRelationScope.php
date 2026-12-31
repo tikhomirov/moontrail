@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Versioning\VersionStore;
+use MoonShine\MoonTrail\Versioning\VersionIdentity;
 use RuntimeException;
 
 /** Bounded, concrete identity-only verification for trusted version relations. */
@@ -23,6 +24,7 @@ final class VersionRelationScope
         $anchor = is_string($attribute) ? $attribute : $parent->getCreatedAtColumn();
 
         if (! $parent->exists || ! array_key_exists($parent->getKeyName(), $raw)
+            || VersionIdentity::canonicalKey($raw[$parent->getKeyName()]) !== VersionIdentity::modelKey($parent)
             || ($anchor !== null && ! array_key_exists($anchor, $raw)
                 && ($attribute !== null || $parent->getConnection()->getSchemaBuilder()->hasColumn($parent->getTable(), $anchor)))) {
             throw new RuntimeException('Version relation requires a fully hydrated subject identity.');

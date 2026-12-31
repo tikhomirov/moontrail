@@ -123,7 +123,7 @@ final class VerifiedVersionSubject extends MorphTo
 
     private static function verifyResult(ModelVersion $version, ?Model $actual): ?Model
     {
-        if ($actual === null) {
+        if (! $actual instanceof Model) {
             return null;
         }
         $expected = (new VersionStore)->referenceSubject($version);
@@ -153,7 +153,7 @@ final class VerifiedVersionSubject extends MorphTo
     {
         $subject = $this->first($columns);
 
-        return new Collection($subject === null ? [] : [$subject]);
+        return new Collection($subject instanceof Model ? [$subject] : []);
     }
 
     /** @param Builder<Model> $query @param Builder<ModelVersion> $parentQuery */
@@ -162,22 +162,63 @@ final class VerifiedVersionSubject extends MorphTo
         throw new BadMethodCallException('Correlated version subject query composition is unsupported.');
     }
 
+    public function withTrashed(): never
+    {
+        throw new BadMethodCallException('Version subject relation preserves host default scopes.');
+    }
+
+    public function withoutTrashed(): never
+    {
+        throw new BadMethodCallException('Version subject relation preserves host default scopes.');
+    }
+
+    public function onlyTrashed(): never
+    {
+        throw new BadMethodCallException('Version subject relation preserves host default scopes.');
+    }
+
+    /** @param array<mixed> $with */
+    public function morphWith(array $with): self
+    {
+        if (! $this->eager) {
+            throw new BadMethodCallException('Morph-specific eager definitions require concrete eager loading.');
+        }
+
+        return parent::morphWith($with);
+    }
+
+    /** @param array<mixed> $withCount */
+    public function morphWithCount(array $withCount): never
+    {
+        throw new BadMethodCallException('Morph-specific correlated counts are unsupported.');
+    }
+
+    /** @param array<mixed> $callbacks */
+    public function constrain(array $callbacks): self
+    {
+        if (! $this->eager) {
+            throw new BadMethodCallException('Morph-specific constraints require concrete eager loading.');
+        }
+
+        return parent::constrain($callbacks);
+    }
+
     /** @param array<array-key,mixed> $parameters */
     public function __call($method, $parameters): mixed
     {
+        if (! in_array($method, ['where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween', 'whereDate', 'orderBy', 'orderByDesc', 'with'], true)) {
+            throw new BadMethodCallException('Unsupported verified version subject query composition.');
+        }
         if ($this->eager) {
-            if (! in_array($method, ['where', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween', 'whereDate', 'orderBy', 'orderByDesc', 'with'], true)) {
-                throw new BadMethodCallException('Unsupported verified version subject query composition.');
-            }
             $this->filters[] = [$method, $parameters];
 
             return $this;
         }
 
-        if (str_starts_with(strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll', 'withoutGlobalScopes', 'withoutGlobalScope'], true)) {
-            throw new BadMethodCallException('Unsupported verified version subject query widening.');
-        }
+        // Do not use MorphTo::__call: its macro buffer swallows unknown
+        // methods, which would silently discard a requested constraint.
+        $this->query->{$method}(...$parameters);
 
-        return parent::__call($method, $parameters);
+        return $this;
     }
 }

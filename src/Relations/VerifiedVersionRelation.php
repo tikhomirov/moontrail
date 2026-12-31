@@ -52,7 +52,7 @@ trait VerifiedVersionRelation
 
         if (! $this->eager || $query->from !== $this->verifiedFrom || $query->joins || $query->unions
             || $query->groups || $query->havings || $query->limit !== null || $query->offset !== null
-            || $query->groupLimit !== null || ($query->columns !== null && $query->columns !== ['*'] && $query->columns !== ['model_versions.*'])) {
+            || $query->groupLimit !== null || (! in_array($query->columns, [null, ['*'], ['model_versions.*']], true))) {
             throw new BadMethodCallException('Unsupported verified version eager query composition.');
         }
 
@@ -69,7 +69,11 @@ trait VerifiedVersionRelation
         $groups = [];
 
         foreach ($results as $version) {
-            $key = serialize(VersionRelationScope::proof($version));
+            $proof = VersionRelationScope::proof($version);
+            if (! in_array($proof, $this->verifiedParents, true)) {
+                throw new RuntimeException('Unexpected version eager reference.');
+            }
+            $key = serialize($proof);
             $groups[$key][] = $version;
         }
 
@@ -102,7 +106,9 @@ trait VerifiedVersionRelation
         // without attempting DELETE against a derived table. The ledger and
         // activity claims are not part of this raw payload operation.
         if ($method === 'delete') {
-            if ($this->eager || $this->latestOnly() || $parameters !== [] || $this->query->getQuery()->wheres) {
+            $query = $this->query->getQuery();
+            if ($this->eager || $this->latestOnly() || $parameters !== [] || $query->wheres || $query->limit !== null
+                || $query->offset !== null || $query->groupLimit !== null || $query->joins || $query->unions) {
                 throw new BadMethodCallException('Unsupported filtered verified version relation delete.');
             }
             if (! $this->parent->exists) {

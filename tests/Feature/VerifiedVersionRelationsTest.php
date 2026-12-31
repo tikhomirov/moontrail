@@ -164,3 +164,26 @@ it('structurally confines alternate boolean-or predicates for direct, absent, un
     expect($onlyEmpty->versions->count())->toBe(0)
         ->and((new ModelVersion)->versionable()->whereRaw('1 = 1', [], 'or')->first())->toBeNull();
 });
+
+it('rejects dirty persisted subject keys even when incarnation timestamps match', function (): void {
+    $one = TestPost::query()->create(['name' => 'One']);
+    $two = TestPost::query()->create(['name' => 'Two']);
+    $two->forceFill(['created_at' => $one->getRawOriginal('created_at')])->save();
+    $manager = app(VersionManager::class);
+    $manager->createVersion($one, 'created');
+    $manager->createVersion($two, 'created');
+    $one->forceFill(['id' => $two->getKey()]);
+    expect(fn () => $one->versions()->first())->toThrow(RuntimeException::class, 'fully hydrated')
+        ->and(fn () => $one->newCollection([$one])->load('versions'))->toThrow(RuntimeException::class, 'fully hydrated');
+});
+
+it('does not silently ignore inverse scope-changing or unknown constraints', function (): void {
+    $post = TestPost::query()->create(['name' => 'Example']);
+    $version = app(VersionManager::class)->createVersion($post, 'created');
+    expect(fn () => $version->versionable()->withTrashed())->toThrow(BadMethodCallException::class)
+        ->and(fn () => $version->versionable()->onlyTrashed())->toThrow(BadMethodCallException::class)
+        ->and(fn () => $version->versionable()->nonexistentScope())->toThrow(BadMethodCallException::class)
+        ->and(fn () => $version->versionable()->constrain([TestPost::class => static fn ($query) => $query->where('name', 'missing')]))->toThrow(BadMethodCallException::class);
+    $filtered = ModelVersion::query()->with(['versionable' => static fn ($query) => $query->where('name', 'missing')])->findOrFail($version->id);
+    expect($filtered->versionable)->toBeNull();
+});
