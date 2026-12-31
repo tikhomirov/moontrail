@@ -48,3 +48,16 @@ it('renders MoonTrailDetailPage main layer for activity record', function (): vo
 
     expect($layer)->not->toBeEmpty();
 });
+
+it('renders unavailable discovery through the localized Blade view without raw markup', function (): void {
+    $rendered = false;
+    View::composer('moontrail-moonshine::pages.scope-unavailable', static function () use (&$rendered): void {
+        $rendered = true;
+    });
+    app('translator')->addLines(['moontrail::ui.scope_unavailable' => '<unsafe-scope>'], app()->getLocale());
+    $page = app(\MoonShine\MoonTrail\Pages\MoonTrailIndexPage::class);
+    $html = (new ReflectionMethod($page, 'renderKpiBlock'))->invoke($page);
+    expect($rendered)->toBeTrue()
+        ->and($html)->toContain('&lt;unsafe-scope&gt;')
+        ->and($html)->not->toContain('<unsafe-scope>');
+});

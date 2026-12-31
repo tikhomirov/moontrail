@@ -163,7 +163,7 @@ final class MoonTrailIndexPage extends IndexPage
         $stats = $read->stats();
 
         if (! $read->isAvailable()) {
-            return '<p>' . e((string) __('moontrail::ui.scope_unavailable')) . '</p>';
+            return view('moontrail-moonshine::pages.scope-unavailable')->render();
         }
         $created = (int) ($stats['created'] ?? 0);
         $updated = (int) ($stats['updated'] ?? 0);
