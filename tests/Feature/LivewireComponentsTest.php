@@ -175,6 +175,7 @@ it('prompts rollback and cancels in activity timeline', function (): void {
 
     Livewire::actingAs($admin)
         ->test(ActivityTimeline::class, ['model' => $post])
+        ->assertSee((string) __('moontrail::ui.current'))
         ->call('selectVersion', $v1->id)
         ->assertSet('selectedVersionId', $v1->id)
         ->assertSet('confirmingRollback', false)
