@@ -6,7 +6,7 @@
 - Add Laravel Boost guidelines and an integration skill for existing applications.
 - Add English and Russian Livewire screenshots, updated quick starts and reference guides.
 - Localize the current version label and align the rollback overlay with the viewport.
-- Refresh development dependencies and test stable MoonShine 5 in CI.
+- Refresh development dependencies and verify MoonShine 5 locally.
 
 ## 1.3.2 - 2026-12-18
 
