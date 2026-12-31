@@ -26,12 +26,9 @@ trait VerifiedVersionRelation
 
     private mixed $verifiedFrom = null;
 
+    /** @param array<array-key,mixed> $parameters */
     public function __call($method, $parameters): mixed
     {
-        if (! is_array($parameters)) {
-            throw new BadMethodCallException('Invalid verified version relation arguments.');
-        }
-
         // Preserve the established trusted concrete unfiltered delete helper
         // without attempting DELETE against a derived table. The ledger and
         // activity claims are not part of this raw payload operation.
@@ -51,36 +48,7 @@ trait VerifiedVersionRelation
             return (new VersionStore)->query($this->parent)->toBase()->delete();
         }
 
-        if ($method === 'select') {
-            $columns = is_array($parameters[0] ?? null) ? $parameters[0] : $parameters;
-            self::assertFullProjection($columns);
-        }
-
-        if (in_array($method, ['addSelect', 'selectRaw', 'selectSub'], true)) {
-            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
-        }
-
-        if (str_starts_with(mb_strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
-            throw new BadMethodCallException('Unsupported verified version relation query widening.');
-        }
-
-        $terminalProjection = [
-            'firstOrFail' => 0, 'firstOr' => 0,
-            'find'        => 1, 'findOrFail' => 1, 'findMany' => 1, 'findOr' => 1,
-            'paginate'    => 1, 'simplePaginate' => 1, 'cursorPaginate' => 1,
-        ];
-
-        if (isset($terminalProjection[$method])) {
-            $columns = $parameters['columns'] ?? $parameters[$terminalProjection[$method]] ?? ['*'];
-            self::assertFullProjection(is_string($columns) ? [$columns] : (is_array($columns) ? $columns : []));
-        } elseif (! in_array($method, [
-            'select', 'where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween',
-            'whereDate', 'whereKey', 'whereKeyNot', 'orderBy', 'orderByDesc', 'reorder', 'latest', 'oldest',
-            'with', 'without', 'count', 'exists', 'doesntExist', 'pluck', 'value', 'max', 'min', 'sum', 'avg',
-            'offset', 'skip',
-        ], true)) {
-            throw new BadMethodCallException('Unsupported verified version relation query composition.');
-        }
+        self::assertSupportedCall($method, $parameters);
 
         return parent::__call($method, $parameters);
     }
@@ -189,6 +157,41 @@ trait VerifiedVersionRelation
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*']): never
     {
         throw new BadMethodCallException('Correlated version relation count/existence is unsupported; query a verified concrete subject.');
+    }
+
+    /** @param array<array-key,mixed> $parameters */
+    private static function assertSupportedCall(string $method, array $parameters): void
+    {
+        if ($method === 'select') {
+            $columns = is_array($parameters[0] ?? null) ? $parameters[0] : $parameters;
+            self::assertFullProjection($columns);
+        }
+
+        if (in_array($method, ['addSelect', 'selectRaw', 'selectSub'], true)) {
+            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
+        }
+
+        if (str_starts_with(mb_strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
+            throw new BadMethodCallException('Unsupported verified version relation query widening.');
+        }
+
+        $terminalProjection = [
+            'firstOrFail' => 0, 'firstOr' => 0,
+            'find'        => 1, 'findOrFail' => 1, 'findMany' => 1, 'findOr' => 1,
+            'paginate'    => 1, 'simplePaginate' => 1, 'cursorPaginate' => 1,
+        ];
+
+        if (isset($terminalProjection[$method])) {
+            $columns = $parameters['columns'] ?? $parameters[$terminalProjection[$method]] ?? ['*'];
+            self::assertFullProjection(is_string($columns) ? [$columns] : (is_array($columns) ? $columns : []));
+        } elseif (! in_array($method, [
+            'select', 'where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween',
+            'whereDate', 'whereKey', 'whereKeyNot', 'orderBy', 'orderByDesc', 'reorder', 'latest', 'oldest',
+            'with', 'without', 'count', 'exists', 'doesntExist', 'pluck', 'value', 'max', 'min', 'sum', 'avg',
+            'offset', 'skip',
+        ], true)) {
+            throw new BadMethodCallException('Unsupported verified version relation query composition.');
+        }
     }
 
     /** @param array<array-key,mixed> $columns */
