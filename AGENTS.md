@@ -17,8 +17,8 @@ components (`livewire`) or headless (`headless`). Logging is pluggable:
 | Capability | Description |
 |---|---|
 | **Diff viewer** | Side-by-side HTML diff of field-level changes between two activity records |
-| **Versioning** | Numbered full-attribute snapshots stored in `model_versions`, linked to activity rows |
-| **Rollback** | Transactional, validated restore of any prior version with its own audit trail |
+| **Versioning** | Numbered sanitized snapshots stored in `model_versions`, with verified owned activity associations where available |
+| **Rollback** | Transactional confirmed restore of permitted historical fields, subject to current authorization, provenance, validation and state |
 
 ### Dependency chain
 
@@ -470,14 +470,13 @@ MoonTrail supports multiple activity logging backends via the `activity_logger` 
 | `none` | Disables activity logging entirely (versioning still works) |
 | `custom` | Resolves `ActivityLoggerContract` from the container — bind your own implementation |
 
-Every time a tracked model is saved, `VersionManager::createVersion()` writes a row to
+On supported tracked Eloquent events, the built-in version manager writes a row to
 `model_versions` containing:
 
 - **`versionable_type` / `versionable_id`** — polymorphic relation to the model
-- **`version`** — auto-incrementing integer scoped per model instance
-- **`snapshot`** — full JSON dump of `$model->getAttributes()` at that moment
-- **`activity_id`** — link to the corresponding activity row (Spatie `activity_log` or
-  `moontrail_activity_log`, depending on the resolved logger; nullable when the write failed)
+- **`version`** — durable monotonic integer scoped to the verified canonical subject generation
+- **`snapshot`** — sanitized supported safe attributes of the persisted subject; protected fields are omitted
+- **`activity_id`** — legacy nullable link retained for trusted archive compatibility; only verified immutable owned provenance establishes an activity association
 - **`event`** — `created`, `updated`, `deleted`, `restored`, or `rolled_back`
 - **`is_rollback`** — `true` when this version was created by a rollback action
 - **`rollback_to_version`** — which version number was restored (set when `is_rollback = true`)
@@ -496,73 +495,26 @@ performs a field-level comparison of two attribute arrays. It returns a list of
 - `newValue` — value after the change
 - `type` — `ChangeType::added`, `::removed`, or `::modified`
 
-Fields listed in `ui.hidden_fields` (config) are excluded from the diff output.
+Current privacy rules combine configured hidden/masked fields, model hidden fields and version exclusions where applicable. Protected fields are omitted recursively; raw trusted DTO/ORM APIs must never be exposed directly to users.
 
 `HtmlDiffRenderer` converts the `FieldChange[]` array into an HTML table with highlighted
 added/removed tokens, suitable for embedding in a Blade view.
 
 ### 6.4 Rollback mechanism
 
-`RollbackService::rollback(Model $model, int $targetVersion, ?array $rules = null): Model`
+The raw `RollbackStrategyContract` remains a trusted internal API, not a user-facing endpoint. Use `ConfirmedRollbackContract` for issue/confirm with an authorized version and trusted authenticated context. The opaque encrypted confirmation is valid for five minutes and tied to the exact subject, target, actor, session/context, ledger/restore epoch and current state.
 
 #### Authorization matrix (secure-by-default)
 
-`RollbackAuthorizationResolver` uses a matrix-based approach to determine rollback eligibility:
-
-1. **MoonShine guard not authenticated** → throw `AuthorizationException`
-2. **Laravel policy with `rollback` method exists** → delegate to policy (via `Gate::authorize()`)
-3. **No policy registered** → check model's `isRollbackAllowed()` method (if exists)
-4. **Model doesn't define `isRollbackAllowed()`** → throw `RollbackDeniedException`
-
-This ensures rollback is **denied by default** unless explicitly allowed by a policy or the model.
-
-Model example:
-```php
-class Post extends Model
-{
-    public function isRollbackAllowed(): bool
-    {
-        return auth()->guard('moonshine')->user()?->isSuperAdmin() ?? false;
-    }
-}
-```
-
-Policy example:
-```php
-class PostPolicy
-{
-    public function rollback(User $user, Post $post): bool
-    {
-        return $user->isSuperAdmin();
-    }
-}
-```
+- Require a trusted physically isolated connection, actual adapter guard, permitted concrete subject type and current per-record `view`; soft-deleted subjects also require `viewMoonTrailArchive`. A global listing needs a separate discovery provider.
+- Require explicit separate rollback permission via Gate/policy. A MoonShine model opt-in is a fallback only if Gate has no decision, never a bypass of view or archive checks.
+- Every user-facing version read and rollback is unavailable when any isolated log name is configured. Do not infer proof from a legacy activity ID. Shared tenant histories are not supported by declaring an isolated connection.
 
 #### Rollback execution
 
-1. Fetch the `ModelVersion` with the requested `$targetVersion` for this model.
-2. **Validate** the `snapshot` attributes against `$rules` (or the resource's `rules()`
-   method if `rollback.validate = true` in config). Throws `ValidationException` on failure.
-3. Open a **database transaction**.
-4. `$model->fill($snapshot)->save()` — restores all attributes from the snapshot.
-5. Call `VersionManager::createVersion()` with `event = 'rolled_back'` and
-   `is_rollback = true`, `rollback_to_version = $targetVersion`. The MoonTrail observer is
-   suspended during rollback to prevent duplicate versions; if the model also uses Spatie's
-   `LogsActivity`, the save itself still writes an `updated` row to Spatie's `activity_log`.
-6. Commit the transaction.
-7. Return the freshly reloaded model.
+On confirmation, verify current authorization and locked persisted state, then construct the safe merged fillable payload preserving current protected values. Run trusted server validation and synchronous veto inside the transaction. Save the source, append a new rollback version, update the durable ledger/retention and consume the confirmation receipt in one transaction on the subject connection. Missing, stale, replayed, forbidden or unsafe targets fail closed. Built-in notifications fire only after outermost commit, not on rollback; they are not a durable delivery mechanism.
 
-#### Error handling
-
-Any exception during the transaction rolls it back. Original data is never touched on failure.
-
-- `RollbackConflictException` is thrown with a semantic `reason` property (mapped by
-  `RollbackConflictClassifier`) to distinguish between conflict types:
-  - `db_constraint` — unique/foreign-key/not-null violation (SQLSTATE 23xxx)
-  - `model_missing` — record deleted or doesn't exist
-  - `unknown` — other database or unexpected errors
-- `RollbackCancelledException` is thrown if a listener returns `false` from the
-  `ModelRollingBack` pre-event (`Event::until()` cancellation).
+Follow [GUIDE](GUIDE.md#rollbackservice), [security contract](docs/security-record-boundary.md) and [maintenance and recovery](docs/upgrade.md) for precise behavior; do not bypass confirmation with a version number, force readiness or replay old migration basenames.
 
 ### 6.5 MoonShine UI integration
 
@@ -577,12 +529,11 @@ class PostResource extends ModelResource
 }
 ```
 
-The trait appends an `ActivityTab` to the resource's detail/edit form automatically.
+The trait adds the history component to the MoonShine resource detail view. Select the MoonShine adapter explicitly; headless registers no UI. The record boundary still applies.
 
 **Option B — Standalone global history page**:
 
-Register `MoonTrailPage` in MoonShine's menu. It shows all activity across all models
-with filtering by causer, event type, and date range.
+Register the history resource/menu in the MoonShine adapter only after binding a trusted `ActivityScopeProvider`. Lists, counts and filters cover only authorized canonical subjects and approved metadata, not arbitrary raw causers or JSON.
 
 **Option C — Inline component**:
 
@@ -610,7 +561,7 @@ Configure logging behavior:
 ],
 ```
 
-**Silent failures:** Set `silent_failures` to `true` to suppress observer exceptions silently (default: `false`, exceptions are reported via `report()`).
+**Silent failures:** Set `silent_failures` to `true` to suppress observer exceptions silently (default: `false`, exceptions are reported through sanitized diagnostics).
 
 ### 6.7 Installer (CLI)
 
@@ -639,9 +590,9 @@ The package fires Laravel events for key actions:
 
 | Event | When fired | Properties |
 |---|---|---|
-| `ActivityLogged` | After an activity log entry is written | `$activity`, `$event`, `$subject`, `$causer` |
-| `VersionCreated` | When a version snapshot is stored | `$model`, `$version` |
-| `ModelRollingBack` | Before rollback (cancellable — listener returns `false`) | `$model`, `$targetVersion`, `$version` |
+| `ActivityLogged` | After the outermost committing transaction for an owned activity write | `$activity`, `$event`, `$subject`, `$causer` |
+| `VersionCreated` | After the outermost committing transaction for a version snapshot | `$model`, `$version` |
+| `ModelRollingBack` | Inside rollback transaction before mutation (cancellable — listener returns `false`) | `$model`, `$targetVersion`, `$version` |
 | `ModelRolledBack` | After successful rollback and transaction commit | `$model`, `$fromVersion`, `$toVersion`, `$newVersion` |
 
 Listen to these in your app for custom workflows (e.g., notifications, audit).
