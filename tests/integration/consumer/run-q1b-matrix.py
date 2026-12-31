@@ -17,7 +17,7 @@ from artifact_gate import verify_dist
 from matrix_evidence import failed_lane
 
 FIXTURES = Path(__file__).resolve().parent
-IMAGE_TAGS = {'8.2': os.environ.get('MOONTRAIL_PHP82_IMAGE', 'moontrail-q1-php:8.2'), '8.3': os.environ.get('MOONTRAIL_PHP83_IMAGE', 'moontrail-q1-php:8.3'), '8.4': os.environ.get('MOONTRAIL_PHP84_IMAGE', 'gpb-ci-php:8.4')}
+IMAGE_TAGS = {'8.2': os.environ['MOONTRAIL_PHP82_IMAGE'], '8.3': os.environ['MOONTRAIL_PHP83_IMAGE'], '8.4': os.environ['MOONTRAIL_PHP84_IMAGE']}
 
 
 def run_lane(lane, dist, output, cache, image_id):

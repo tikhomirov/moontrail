@@ -11,7 +11,7 @@ evidence=${5:?fresh evidence directory}
 case "$driver" in sqlite|mysql|pgsql) ;; *) exit 2 ;; esac
 case "$backend" in database|spatie) ;; *) exit 2 ;; esac
 [ ! -e "$evidence" ]; mkdir -m 700 "$evidence"
-image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_DB_PHP_IMAGE:-moontrail-q1d-php:8.3}")
+image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_DB_PHP_IMAGE:?Set the pinned test image via the CI runtime build}")
 db_image=none
 if [ "$driver" = mysql ]; then db_image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_MYSQL_IMAGE:-mysql:8.0}"); fi
 if [ "$driver" = pgsql ]; then db_image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_PGSQL_IMAGE:-postgres:alpine}"); fi

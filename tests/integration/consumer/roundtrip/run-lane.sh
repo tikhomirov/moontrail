@@ -12,7 +12,7 @@ case "$redis_mode" in no|yes) ;; *) exit 2 ;; esac
 case "$driver" in sqlite|mysql|pgsql) ;; *) exit 2 ;; esac
 case "$backend" in database|spatie) ;; *) exit 2 ;; esac
 [ ! -e "$evidence" ]; mkdir -m 700 "$evidence"
-image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_DB_REDIS_PHP_IMAGE:-moontrail-q1e-php-redis:8.3}")
+image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_DB_REDIS_PHP_IMAGE:?Set the pinned test image via the CI runtime build}")
 [ -n "$image" ]
 redis_image=$(docker image inspect --format '{{.Id}}' "${MOONTRAIL_REDIS_IMAGE:-redis:7-alpine}")
 db_image=none
