@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\View;
 use MoonShine\MoonTrail\Contracts\ActivityLoggerContract;
 use MoonShine\MoonTrail\Pages\MoonTrailDetailPage;
+use MoonShine\MoonTrail\Pages\MoonTrailIndexPage;
 use MoonShine\MoonTrail\Pages\MoonTrailPage;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
@@ -55,7 +56,7 @@ it('renders unavailable discovery through the localized Blade view without raw m
         $rendered = true;
     });
     app('translator')->addLines(['ui.scope_unavailable' => '<unsafe-scope>'], app()->getLocale(), 'moontrail');
-    $page = app(\MoonShine\MoonTrail\Pages\MoonTrailIndexPage::class);
+    $page = app(MoonTrailIndexPage::class);
     $html = (new ReflectionMethod($page, 'renderKpiBlock'))->invoke($page);
     expect($rendered)->toBeTrue()
         ->and($html)->toContain('&lt;unsafe-scope&gt;')

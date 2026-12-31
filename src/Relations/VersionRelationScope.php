@@ -7,8 +7,8 @@ namespace MoonShine\MoonTrail\Relations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use MoonShine\MoonTrail\Versioning\VersionStore;
 use MoonShine\MoonTrail\Versioning\VersionIdentity;
+use MoonShine\MoonTrail\Versioning\VersionStore;
 use RuntimeException;
 
 /** Bounded, concrete identity-only verification for trusted version relations. */
@@ -68,6 +68,7 @@ final class VersionRelationScope
 
         foreach ($fields as $field) {
             $value = $raw[$field] ?? null;
+
             if (! is_string($value) && ! is_int($value)) {
                 throw new RuntimeException('Version relation proof is unavailable.');
             }

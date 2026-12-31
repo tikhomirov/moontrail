@@ -84,6 +84,7 @@ it('prunes known unanchored retirement without current model and keeps unknown a
     $competing['generation'] = (string) Str::uuid();
     $competing['identity_digest'] = VersionIdentity::digest($store->uuid(DB::connection()), $competing['subject_type'], $competing['subject_key']);
     DB::table('moontrail_version_ledger')->insert($competing);
+
     foreach ([$unknown, $ambiguous, $competing] as $entry) {
         ModelVersion::query()->create(['versionable_type' => $entry['subject_type'], 'versionable_id' => $entry['subject_key'], 'version' => 1, 'snapshot' => ['name' => 'Quarantined'], 'event' => 'created'])
             ->forceFill(['identity_digest' => $entry['identity_digest'], 'identity_generation' => $entry['generation']])->save();

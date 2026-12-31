@@ -9,10 +9,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use RuntimeException;
 use MoonShine\MoonTrail\Versioning\VersionStore;
+use RuntimeException;
 
-/** Shared implementation; arbitrary correlated SQL cannot prove a PHP incarnation anchor. */
+/**
+ * Shared implementation; arbitrary correlated SQL cannot prove a PHP incarnation anchor.
+ *
+ * @template TParent of Model
+ */
 trait VerifiedVersionRelation
 {
     /** @var array<int,array{string,string,string,string}> */
@@ -21,6 +25,35 @@ trait VerifiedVersionRelation
     private bool $eager = false;
 
     private mixed $verifiedFrom = null;
+
+    /** @param array<array-key,mixed> $parameters */
+    public function __call($method, $parameters): mixed
+    {
+        // Preserve the established trusted concrete unfiltered delete helper
+        // without attempting DELETE against a derived table. The ledger and
+        // activity claims are not part of this raw payload operation.
+        if ($method === 'delete') {
+            $query = $this->query->getQuery();
+
+            if ($this->eager || $this->latestOnly() || $parameters !== [] || $query->wheres || $query->limit !== null
+                || $query->offset !== null || $query->groupLimit !== null || $query->joins || $query->unions) {
+                throw new BadMethodCallException('Unsupported filtered verified version relation delete.');
+            }
+
+            if (! $this->parent->exists) {
+                return 0;
+            }
+            VersionRelationScope::assertHydrated($this->parent);
+
+            return (new VersionStore)->query($this->parent)->toBase()->delete();
+        }
+
+        if (str_starts_with(mb_strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
+            throw new BadMethodCallException('Unsupported verified version relation query widening.');
+        }
+
+        return parent::__call($method, $parameters);
+    }
 
     abstract protected function latestOnly(): bool;
 
@@ -35,7 +68,7 @@ trait VerifiedVersionRelation
         $this->query = VersionRelationScope::direct($this->query, $this->parent, $this->latestOnly());
     }
 
-    /** @param array<array-key,Model> $models */
+    /** @param array<array-key,TParent> $models */
     public function addEagerConstraints(array $models): void
     {
         $nested = $this->query->getEagerLoads();
@@ -60,9 +93,9 @@ trait VerifiedVersionRelation
     }
 
     /**
-     * @param array<array-key,Model> $models
+     * @param array<array-key,TParent> $models
      * @param Collection<int,ModelVersion> $results
-     * @return array<array-key,Model>
+     * @return array<array-key,TParent>
      */
     public function match(array $models, Collection $results, $relation): array
     {
@@ -70,6 +103,7 @@ trait VerifiedVersionRelation
 
         foreach ($results as $version) {
             $proof = VersionRelationScope::proof($version);
+
             if (! in_array($proof, $this->verifiedParents, true)) {
                 throw new RuntimeException('Unexpected version eager reference.');
             }
@@ -79,6 +113,7 @@ trait VerifiedVersionRelation
 
         foreach ($models as $model) {
             $proof = $this->verifiedParents[spl_object_id($model)] ?? null;
+
             if ($proof === null) {
                 continue;
             }
@@ -97,31 +132,5 @@ trait VerifiedVersionRelation
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*']): never
     {
         throw new BadMethodCallException('Correlated version relation count/existence is unsupported; query a verified concrete subject.');
-    }
-
-    /** @param array<array-key,mixed> $parameters */
-    public function __call($method, $parameters): mixed
-    {
-        // Preserve the established trusted concrete unfiltered delete helper
-        // without attempting DELETE against a derived table. The ledger and
-        // activity claims are not part of this raw payload operation.
-        if ($method === 'delete') {
-            $query = $this->query->getQuery();
-            if ($this->eager || $this->latestOnly() || $parameters !== [] || $query->wheres || $query->limit !== null
-                || $query->offset !== null || $query->groupLimit !== null || $query->joins || $query->unions) {
-                throw new BadMethodCallException('Unsupported filtered verified version relation delete.');
-            }
-            if (! $this->parent->exists) {
-                return 0;
-            }
-            VersionRelationScope::assertHydrated($this->parent);
-
-            return (new VersionStore)->query($this->parent)->toBase()->delete();
-        }
-        if (str_starts_with(strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
-            throw new BadMethodCallException('Unsupported verified version relation query widening.');
-        }
-
-        return parent::__call($method, $parameters);
     }
 }

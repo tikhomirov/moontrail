@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use MoonShine\MoonTrail\Support\ObserverRegistrar;
-use MoonShine\MoonTrail\Relations\VerifiedVersionMany;
 use MoonShine\MoonTrail\Relations\VerifiedLatestVersion;
+use MoonShine\MoonTrail\Relations\VerifiedVersionMany;
+use MoonShine\MoonTrail\Support\ObserverRegistrar;
 
 /**
  * Provides versioning capabilities (versions relation, excluded fields, rollback flag).

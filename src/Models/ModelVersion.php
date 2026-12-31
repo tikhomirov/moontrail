@@ -73,7 +73,7 @@ final class ModelVersion extends Model
         self::$activityModelResolver = $resolver;
     }
 
-    /** @return MorphTo<Model, $this> */
+    /** @return MorphTo<Model, ModelVersion> */
     public function versionable(): MorphTo
     {
         return VerifiedVersionSubject::forVersion($this);

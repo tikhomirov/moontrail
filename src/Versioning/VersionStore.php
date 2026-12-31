@@ -247,6 +247,7 @@ final class VersionStore
                     || VersionIdentity::digest($uuid, $ledger->subject_type, $ledger->subject_key) !== $digest) {
                     throw new RuntimeException('Version ledger is inconsistent.');
                 }
+
                 if ((bool) $ledger->retired && ! $this->knownRetiredIdentity($connection, $ledger)) {
                     return 0;
                 }
@@ -262,37 +263,6 @@ final class VersionStore
         }
 
         return $count;
-    }
-
-    /** Retired legacy quarantine has no trusted class/table or competing canonical aliases. */
-    private function knownRetiredIdentity(Connection $connection, stdClass $ledger): bool
-    {
-        if (! is_string($ledger->subject_class) || $ledger->subject_class === ''
-            || ! is_string($ledger->subject_table) || $ledger->subject_table === ''
-            || ! is_string($ledger->generation) || $ledger->generation === ''
-            || ! is_string($ledger->subject_key)) {
-            return false;
-        }
-
-        // Do not infer the original class from today's morph map or instantiate
-        // a deleted subject. Retired entries remain durable; only payload ages.
-        if (VersionIdentity::canonicalKey($ledger->subject_key) !== $ledger->subject_key) {
-            return false;
-        }
-
-        $candidates = $connection->table('moontrail_version_ledger')
-            ->where('subject_class', $ledger->subject_class)
-            ->where('subject_key', $ledger->subject_key)
-            ->useWritePdo()->lockForUpdate()->get();
-
-        foreach ($candidates as $candidate) {
-            if ($candidate->subject_class === $ledger->subject_class && $candidate->subject_key === $ledger->subject_key
-                && $candidate->identity_digest !== $ledger->identity_digest) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /** Resolves only a verified durable version reference, never arbitrary stored morph classes. */
@@ -337,6 +307,37 @@ final class VersionStore
         }
 
         return $subject;
+    }
+
+    /** Retired legacy quarantine has no trusted class/table or competing canonical aliases. */
+    private function knownRetiredIdentity(Connection $connection, stdClass $ledger): bool
+    {
+        if (! is_string($ledger->subject_class) || $ledger->subject_class === ''
+            || ! is_string($ledger->subject_table) || $ledger->subject_table === ''
+            || ! is_string($ledger->generation) || $ledger->generation === ''
+            || ! is_string($ledger->subject_key)) {
+            return false;
+        }
+
+        // Do not infer the original class from today's morph map or instantiate
+        // a deleted subject. Retired entries remain durable; only payload ages.
+        if (VersionIdentity::canonicalKey($ledger->subject_key) !== $ledger->subject_key) {
+            return false;
+        }
+
+        $candidates = $connection->table('moontrail_version_ledger')
+            ->where('subject_class', $ledger->subject_class)
+            ->where('subject_key', $ledger->subject_key)
+            ->useWritePdo()->lockForUpdate()->get();
+
+        foreach ($candidates as $candidate) {
+            if ($candidate->subject_class === $ledger->subject_class && $candidate->subject_key === $ledger->subject_key
+                && $candidate->identity_digest !== $ledger->identity_digest) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function verify(stdClass $row, VersionIdentity $identity, string $digest): void

@@ -15,6 +15,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Events\Dispatcher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Str;
 use MoonShine\MoonTrail\Console\Commands\PruneMoonTrailCommand;
@@ -458,9 +459,11 @@ if ($mode === 'verified-relations') {
         $manager->createVersion($subject, 'updated');
     }
     $subjects = RelationProbeSubject::query()->whereIn('id', $ids)->with(['versions.versionable', 'latestVersion'])->get();
+
     if ($subjects->count() !== 3) {
         throw new RuntimeException('Verified mixed eager parent count mismatch.');
     }
+
     foreach ($subjects as $subject) {
         if ($subject->versions->pluck('version')->all() !== [2, 1] || $subject->latestVersion?->version !== 2
             || $subject->latestVersion()->get()->count() !== 1 || $subject->latestVersion()->where('event', 'created')->first() !== null
@@ -469,28 +472,33 @@ if ($mode === 'verified-relations') {
         }
     }
     $filtered = RelationProbeSubject::query()->whereIn('id', $ids)->with(['latestVersion' => static fn ($query) => $query->where('event', 'created')])->get();
+
     foreach ($filtered as $subject) {
         if ($subject->latestVersion !== null) {
             throw new RuntimeException('Latest relation incorrectly fell back to an older version.');
         }
     }
     $denied = false;
+
     try {
         RelationProbeSubject::query()->withCount('versions')->get();
     } catch (BadMethodCallException) {
         $denied = true;
     }
+
     if (! $denied) {
         throw new RuntimeException('Unverified correlated count was allowed.');
     }
+
     foreach ($subjects as $subject) {
         $subject->delete();
         $manager->recordHardDeletion($subject, null);
     }
-    ModelVersion::query()->where('versionable_type', RelationProbeSubject::class)->update(['created_at' => \Illuminate\Support\Carbon::now()->subDays(100)]);
+    ModelVersion::query()->where('versionable_type', RelationProbeSubject::class)->update(['created_at' => Carbon::now()->subDays(100)]);
     $store = new VersionStore;
     $before = $store->restoreManifest($db);
-    $count = $store->pruneBefore(\Illuminate\Support\Carbon::now()->subDays(90), RelationProbeSubject::class);
+    $count = $store->pruneBefore(Carbon::now()->subDays(90), RelationProbeSubject::class);
+
     if ($count !== 9 || $store->restoreManifest($db) !== $before
         || ModelVersion::query()->where('versionable_type', RelationProbeSubject::class)->exists()) {
         throw new RuntimeException('Known retired mixed payload retention or immutable manifest mismatch.');

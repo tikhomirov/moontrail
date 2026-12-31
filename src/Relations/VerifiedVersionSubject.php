@@ -30,6 +30,26 @@ final class VerifiedVersionSubject extends MorphTo
 
     private mixed $verifiedFrom = null;
 
+    /** @param array<array-key,mixed> $parameters */
+    public function __call($method, $parameters): mixed
+    {
+        if (! in_array($method, ['where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween', 'whereDate', 'orderBy', 'orderByDesc', 'with'], true)) {
+            throw new BadMethodCallException('Unsupported verified version subject query composition.');
+        }
+
+        if ($this->eager) {
+            $this->filters[] = [$method, $parameters];
+
+            return $this;
+        }
+
+        // Do not use MorphTo::__call: its macro buffer swallows unknown
+        // methods, which would silently discard a requested constraint.
+        self::applyFilter($this->query, $method, $parameters);
+
+        return $this;
+    }
+
     public static function forVersion(ModelVersion $version): self
     {
         if (! $version->exists) {
@@ -43,16 +63,6 @@ final class VerifiedVersionSubject extends MorphTo
         $subject = (new VersionStore)->referenceSubject($version);
 
         return new self(self::scopedQuery($subject), $version, 'versionable_id', $subject->getKeyName(), 'versionable_type', 'versionable');
-    }
-
-    /** @return Builder<Model> */
-    private static function scopedQuery(Model $subject): Builder
-    {
-        // The unscoped identity proof is not the result: the host's default
-        // scopes (including SoftDeletes) must apply to the actual query.
-        $scoped = $subject->newQuery()->withoutEagerLoads()->whereKey($subject->getKey())->useWritePdo();
-
-        return $subject->newQueryWithoutScopes()->fromSub($scoped->toBase(), $subject->getTable())->useWritePdo();
     }
 
     public function addConstraints(): void
@@ -71,7 +81,7 @@ final class VerifiedVersionSubject extends MorphTo
         $this->eager = true;
     }
 
-    /** @return Collection<int,Model> */
+    /** @return Collection<int,ModelVersion> */
     public function getEager(): Collection
     {
         if (! $this->eager || $this->query->getQuery()->from !== $this->verifiedFrom || $this->query->getQuery()->wheres
@@ -79,8 +89,6 @@ final class VerifiedVersionSubject extends MorphTo
             || $this->morphableEagerLoadCounts !== []) {
             throw new BadMethodCallException('Unsupported verified version subject query composition.');
         }
-        $results = [];
-
         foreach ($this->versions as $version) {
             $subject = (new VersionStore)->referenceSubject($version);
             $query = self::scopedQuery($subject);
@@ -90,25 +98,26 @@ final class VerifiedVersionSubject extends MorphTo
             if (isset($this->morphableEagerLoads[$subject::class])) {
                 $query->with($this->morphableEagerLoads[$subject::class]);
             }
+
             foreach ($this->filters as [$method, $parameters]) {
-                $query->{$method}(...$parameters);
+                self::applyFilter($query, $method, $parameters);
             }
+
             if (isset($this->morphableConstraints[$subject::class])) {
                 ($this->morphableConstraints[$subject::class])($query);
             }
             $raw = $query->getQuery();
+
             if ($raw->from !== $from || $raw->joins || $raw->unions || $raw->groups || $raw->havings
-                || ($raw->columns !== null && $raw->columns !== ['*'] && $raw->columns !== [$subject->getTable().'.*'])) {
+                || ($raw->columns !== null && $raw->columns !== ['*'] && $raw->columns !== [$subject->getTable() . '.*'])) {
                 throw new BadMethodCallException('Unsupported verified version subject query composition.');
             }
             $actual = self::verifyResult($version, $query->first());
             $this->matched[spl_object_id($version)] = $actual;
-            if ($actual instanceof Model) {
-                $results[] = $actual;
-            }
+
         }
 
-        return new Collection($results);
+        return new Collection($this->versions);
     }
 
     /** @param array<array-key,ModelVersion> $models @param Collection<int,Model> $results @return array<array-key,ModelVersion> */
@@ -119,22 +128,6 @@ final class VerifiedVersionSubject extends MorphTo
         }
 
         return $models;
-    }
-
-    private static function verifyResult(ModelVersion $version, ?Model $actual): ?Model
-    {
-        if (! $actual instanceof Model) {
-            return null;
-        }
-        $expected = (new VersionStore)->referenceSubject($version);
-        VersionRelationScope::assertHydrated($actual);
-
-        if ($actual->getConnection() !== $expected->getConnection()
-            || VersionIdentity::for($actual) != VersionIdentity::for($expected)) {
-            throw new RuntimeException('Version reference is unavailable.');
-        }
-
-        return $actual;
     }
 
     /** @param array<string> $columns */
@@ -203,22 +196,39 @@ final class VerifiedVersionSubject extends MorphTo
         return parent::constrain($callbacks);
     }
 
-    /** @param array<array-key,mixed> $parameters */
-    public function __call($method, $parameters): mixed
+    /** @param Builder<Model> $query @param array<array-key,mixed> $parameters */
+    private static function applyFilter(Builder $query, string $method, array $parameters): void
     {
-        if (! in_array($method, ['where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween', 'whereDate', 'orderBy', 'orderByDesc', 'with'], true)) {
+        $filter = [$query, $method];
+        if (! is_callable($filter)) {
             throw new BadMethodCallException('Unsupported verified version subject query composition.');
         }
-        if ($this->eager) {
-            $this->filters[] = [$method, $parameters];
+        $filter(...$parameters);
+    }
 
-            return $this;
+    /** @return Builder<Model> */
+    private static function scopedQuery(Model $subject): Builder
+    {
+        // The unscoped identity proof is not the result: the host's default
+        // scopes (including SoftDeletes) must apply to the actual query.
+        $scoped = $subject->newQuery()->withoutEagerLoads()->whereKey($subject->getKey())->useWritePdo();
+
+        return $subject->newQueryWithoutScopes()->fromSub($scoped->toBase(), $subject->getTable())->useWritePdo();
+    }
+
+    private static function verifyResult(ModelVersion $version, ?Model $actual): ?Model
+    {
+        if (! $actual instanceof Model) {
+            return null;
+        }
+        $expected = (new VersionStore)->referenceSubject($version);
+        VersionRelationScope::assertHydrated($actual);
+
+        if ($actual->getConnection() !== $expected->getConnection()
+            || VersionIdentity::for($actual) != VersionIdentity::for($expected)) {
+            throw new RuntimeException('Version reference is unavailable.');
         }
 
-        // Do not use MorphTo::__call: its macro buffer swallows unknown
-        // methods, which would silently discard a requested constraint.
-        $this->query->{$method}(...$parameters);
-
-        return $this;
+        return $actual;
     }
 }
