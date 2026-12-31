@@ -60,6 +60,22 @@ trait VerifiedVersionRelation
             throw new BadMethodCallException('Unsupported verified version relation query widening.');
         }
 
+        $terminalProjection = [
+            'firstOrFail' => 0, 'firstOr' => 0,
+            'find' => 1, 'findOrFail' => 1, 'findMany' => 1, 'findOr' => 1,
+            'paginate' => 1, 'simplePaginate' => 1, 'cursorPaginate' => 1,
+        ];
+        if (isset($terminalProjection[$method])) {
+            $columns = $parameters['columns'] ?? $parameters[$terminalProjection[$method]] ?? ['*'];
+            self::assertFullProjection(is_string($columns) ? [$columns] : (is_array($columns) ? $columns : []));
+        } elseif (! in_array($method, [
+            'select', 'where', 'whereRaw', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull', 'whereBetween',
+            'whereDate', 'whereKey', 'whereKeyNot', 'orderBy', 'orderByDesc', 'reorder', 'latest', 'oldest',
+            'with', 'without', 'count', 'exists', 'doesntExist', 'pluck', 'value', 'max', 'min', 'sum', 'avg',
+        ], true)) {
+            throw new BadMethodCallException('Unsupported verified version relation query composition.');
+        }
+
         return parent::__call($method, $parameters);
     }
 
@@ -111,6 +127,14 @@ trait VerifiedVersionRelation
         self::assertFullProjection($columns);
 
         return $this->query->first($columns);
+    }
+
+    /** @param array<string> $columns */
+    public function sole($columns = ['*']): ModelVersion
+    {
+        self::assertFullProjection($columns);
+
+        return parent::sole($columns);
     }
 
     /** @return Collection<int,ModelVersion> */

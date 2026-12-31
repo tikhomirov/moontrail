@@ -131,6 +131,11 @@ it('rejects projected-away proof, unsafe widening and manually keyed unsaved dir
         ->and(fn () => $post->versions()->orWhere('id', 1)->get())->toThrow(BadMethodCallException::class)
         ->and(fn () => $post->versions()->select('id')->get())->toThrow(BadMethodCallException::class)
         ->and(fn () => $post->latestVersion()->first(['id']))->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->latestVersion()->firstOrFail(['id']))->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->versions()->find(1, ['id']))->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->versions()->findOrFail(1, ['id']))->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->latestVersion()->sole(['id']))->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->versions()->paginate(10, ['id']))->toThrow(BadMethodCallException::class)
         ->and(fn () => TestPost::query()->with(['versions' => static fn ($query) => $query->select('id')])->get())->toThrow(BadMethodCallException::class)
         ->and(fn () => TestPost::query()->with(['versions' => static fn ($query) => $query->orWhere('id', 1)])->get())->toThrow(BadMethodCallException::class);
 });
