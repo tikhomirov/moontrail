@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use RuntimeException;
+use MoonShine\MoonTrail\Versioning\VersionStore;
 
 /** Shared implementation; arbitrary correlated SQL cannot prove a PHP incarnation anchor. */
 trait VerifiedVersionRelation
@@ -26,7 +27,7 @@ trait VerifiedVersionRelation
     public function addConstraints(): void
     {
         if (! static::$constraints) {
-            $this->query->whereRaw('1 = 0');
+            $this->query = VersionRelationScope::empty();
 
             return;
         }
@@ -97,6 +98,20 @@ trait VerifiedVersionRelation
     /** @param array<array-key,mixed> $parameters */
     public function __call($method, $parameters): mixed
     {
+        // Preserve the established trusted concrete unfiltered delete helper
+        // without attempting DELETE against a derived table. The ledger and
+        // activity claims are not part of this raw payload operation.
+        if ($method === 'delete') {
+            if ($this->eager || $this->latestOnly() || $parameters !== [] || $this->query->getQuery()->wheres) {
+                throw new BadMethodCallException('Unsupported filtered verified version relation delete.');
+            }
+            if (! $this->parent->exists) {
+                return 0;
+            }
+            VersionRelationScope::assertHydrated($this->parent);
+
+            return (new VersionStore)->query($this->parent)->toBase()->delete();
+        }
         if (str_starts_with(strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
             throw new BadMethodCallException('Unsupported verified version relation query widening.');
         }

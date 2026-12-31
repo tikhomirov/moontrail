@@ -29,22 +29,32 @@ final class VersionRelationScope
         }
     }
 
-    /** @param Builder<ModelVersion> $query @return Builder<ModelVersion> */
+    /** @return Builder<ModelVersion> */
+    public static function empty(): Builder
+    {
+        return ModelVersion::query()->fromSub(ModelVersion::query()->whereRaw('1 = 0')->toBase(), 'model_versions')->useWritePdo();
+    }
+
+    /**
+     * @param Builder<ModelVersion> $query
+     * @return Builder<ModelVersion>
+     */
     public static function direct(Builder $query, Model $parent, bool $latest): Builder
     {
         if (! $parent->exists) {
-            return $query->whereRaw('1 = 0');
+            return self::empty();
         }
         self::assertHydrated($parent);
         (new VersionStore)->scope($query, $parent);
 
         if ($latest) {
             $query->orderByDesc('version')->orderByDesc('id')->limit(1);
-
-            return ModelVersion::query()->fromSub($query->toBase(), 'model_versions')->useWritePdo();
         }
 
-        return $query->orderByDesc('version')->orderByDesc('id');
+        // All caller predicates (including an alternate boolean "or" form)
+        // apply to a verified-only derived source, not the underlying table.
+        return ModelVersion::query()->fromSub($query->toBase(), 'model_versions')
+            ->useWritePdo()->orderByDesc('version')->orderByDesc('id');
     }
 
     /** @return array{string,string,string,string} */
@@ -107,7 +117,7 @@ final class VersionRelationScope
         }
 
         if ($union === null) {
-            return [$query->whereRaw('1 = 0'), $proofs];
+            return [self::empty(), $proofs];
         }
 
         return [$query->fromSub($union, 'model_versions')->useWritePdo()->orderByDesc('version')->orderByDesc('id'), $proofs];

@@ -28,13 +28,17 @@ final class VerifiedVersionSubject extends MorphTo
 
     private bool $eager = false;
 
+    private mixed $verifiedFrom = null;
+
     public static function forVersion(ModelVersion $version): self
     {
         if (! $version->exists) {
             /** @var Builder<Model> $query */
-            $query = ModelVersion::query()->whereRaw('1 = 0');
+            $query = VersionRelationScope::empty();
+            $relation = new self($query, $version, 'versionable_id', 'id', 'versionable_type', 'versionable');
+            $relation->verifiedFrom = $query->getQuery()->from;
 
-            return new self($query, $version, 'versionable_id', 'id', 'versionable_type', 'versionable');
+            return $relation;
         }
         $subject = (new VersionStore)->referenceSubject($version);
 
@@ -70,7 +74,7 @@ final class VerifiedVersionSubject extends MorphTo
     /** @return Collection<int,Model> */
     public function getEager(): Collection
     {
-        if (! $this->eager || $this->query->getQuery()->wheres !== [['type' => 'raw', 'sql' => '1 = 0', 'boolean' => 'and']]
+        if (! $this->eager || $this->query->getQuery()->from !== $this->verifiedFrom || $this->query->getQuery()->wheres
             || $this->query->getQuery()->columns !== null || $this->query->getQuery()->joins || $this->query->getQuery()->unions
             || $this->morphableEagerLoadCounts !== []) {
             throw new BadMethodCallException('Unsupported verified version subject query composition.');

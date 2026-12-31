@@ -139,3 +139,28 @@ it('does not rebind an inverse eager version with missing or forged proof', func
     $version->forceFill(['identity_generation' => (string) \Illuminate\Support\Str::uuid()])->save();
     expect(fn () => ModelVersion::query()->with('versionable')->findOrFail($version->id))->toThrow(RuntimeException::class);
 });
+
+it('structurally confines alternate boolean-or predicates for direct, absent, unsaved and eager relationships', function (): void {
+    $one = TestPost::query()->create(['name' => 'One']);
+    $two = TestPost::query()->create(['name' => 'Two']);
+    $empty = TestPost::query()->create(['name' => 'No versions']);
+    $manager = app(VersionManager::class);
+    $first = $manager->createVersion($one, 'created');
+    $second = $manager->createVersion($two, 'created');
+    expect($one->versions()->where('event', '=', 'created', 'or')->pluck('id')->all())->toBe([$first->id])
+        ->and($one->versions()->whereIn('id', [$second->id], 'or')->pluck('id')->all())->toBe([])
+        ->and($one->versions()->whereRaw('1 = 1', [], 'or')->pluck('id')->all())->toBe([$first->id])
+        ->and($empty->versions()->whereRaw('1 = 1', [], 'or')->count())->toBe(0);
+    $unsaved = new TestPost;
+    $unsaved->forceFill(['id' => $two->getKey()]);
+    expect($unsaved->versions()->where('event', '=', 'created', 'or')->count())->toBe(0)
+        ->and($unsaved->latestVersion()->whereRaw('1 = 1', [], 'or')->first())->toBeNull();
+    $parents = TestPost::query()->whereKey([$one->getKey(), $empty->getKey()])->with([
+        'versions' => static fn ($query) => $query->whereRaw('1 = 1', [], 'or'),
+    ])->orderBy('id')->get();
+    expect($parents[0]->versions->pluck('id')->all())->toBe([$first->id])
+        ->and($parents[1]->versions->count())->toBe(0);
+    $onlyEmpty = TestPost::query()->with(['versions' => static fn ($query) => $query->whereRaw('1 = 1', [], 'or')])->findOrFail($empty->getKey());
+    expect($onlyEmpty->versions->count())->toBe(0)
+        ->and((new ModelVersion)->versionable()->whereRaw('1 = 1', [], 'or')->first())->toBeNull();
+});
