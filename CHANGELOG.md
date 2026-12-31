@@ -10,6 +10,8 @@
 
 ### Security and compatibility
 
+- Verify concrete eager version and inverse subject relationships; reject unprovable correlated SQL explicitly. Select the newest verified version before filtering, preserve host scopes, and age-prune known retired payloads without releasing durable identity or claims.
+
 - Default-deny record authorization with exact isolated origin, guard and subject policy; separately scoped discovery, isolated activity permissions and explicit unavailable mixed-log version history.
 - Recursively omit protected data from built-in activity/version writes and safe legacy rendering; safe rollback merges current protected values. No retroactive raw-data cleanup or automatic tenant isolation.
 - Durable monotonic version ledger, exact mixed decimal/UUID/ULID identity and legacy quarantine; additive migrations, immutable owned activity provenance, permanent retired correlation receipts and backup manifest/epoch recovery.

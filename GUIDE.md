@@ -864,6 +864,8 @@ menu registration come from the `resource` block (`class`, `menu_icon`, `in_menu
 
 The examples below are trusted server code or local Tinker only. User-facing output requires record authorization and safe presentation, not raw DTOs/ORM.
 
+Guarded `versions`, `latestVersion` and inverse `versionable` support verified direct reads and bounded concrete eager loads (up to 40 fully hydrated parents per batch); latest is selected before filters. Correlated `withCount`, `whereHas`, `has` and equivalent existence operations cannot verify the incarnation and throw explicitly. Use a verified concrete subject's `versions()->count()` or `exists()` instead. Do not bypass proof through the raw builder or omit identity columns; see [identity boundaries](docs/security-record-boundary.md).
+
 ### Diff Viewer
 
 ```php
