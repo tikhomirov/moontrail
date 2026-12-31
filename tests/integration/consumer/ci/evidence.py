@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
+from browser_identity import valid_chrome_version
+
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parent
 LOCK = json.loads((HERE/'runtime-lock.json').read_text())
@@ -251,10 +253,9 @@ def verify_db_framework(lane,row,runtime,*,upgrade=False):
 
 def verify_browser_runtime(lane,browser):
     expected,frozen_node=LOCK['chrome'],LOCK['node']
-    chrome=f'Google Chrome for Testing {expected["version"]} stable'
     npm_sha=sha(FIXTURES/'browser/package-lock.json')
-    require(browser['chrome_sha256']==expected['sha256'] and browser['chrome']==chrome and browser['node']==frozen_node and browser['npm_lock_sha256']==npm_sha,'Browser frozen preparation identity mismatch')
-    require((lane/'chrome-version.txt').read_text().strip()==chrome and (lane/'node-version.txt').read_text().strip()=='v'+frozen_node and sha(lane/'package-lock.json')==npm_sha,'Browser actual lane runtime/tool lock mismatch')
+    require(browser['chrome_sha256']==expected['sha256'] and valid_chrome_version(browser['chrome'],expected['version']) and browser['node']==frozen_node and browser['npm_lock_sha256']==npm_sha,'Browser frozen preparation identity mismatch')
+    require(valid_chrome_version((lane/'chrome-version.txt').read_text(),expected['version']) and (lane/'node-version.txt').read_text().strip()=='v'+frozen_node and sha(lane/'package-lock.json')==npm_sha,'Browser actual lane runtime/tool lock mismatch')
 
 
 def aggregate(suite,path,pins):

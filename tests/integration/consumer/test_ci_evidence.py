@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/'ci'))
+from browser_identity import valid_chrome_version
 from evidence import export, expected_status, lane_definitions, safe_copy, validate_matrix, verify_runtime_images, verify_lane_image, verify_db_framework, verify_browser_runtime, LOCK, FIXTURES, sha
 
 PINS={'sha':'a'*40,'sha256':'b'*64,'manifest_sha256':'c'*64,'old_sha':'d'*40,'old_sha256':'e'*64,'old_manifest_sha256':'f'*64}
@@ -148,6 +149,53 @@ class PhysicalIdentityNegativeTest(unittest.TestCase):
         (self.lane/'node-version.txt').write_text('v20.0.0')
         with self.assertRaisesRegex(ValueError,'actual lane runtime'):
             verify_browser_runtime(self.lane,browser)
+
+    def test_browser_version_accepts_actual_default_and_stable_label(self):
+        version=LOCK['chrome']['version']
+        bare=f'Google Chrome for Testing {version}'
+        stable=bare+' stable'
+        (self.lane/'node-version.txt').write_text('v'+LOCK['node']+'\n')
+        (self.lane/'package-lock.json').write_bytes((FIXTURES/'browser/package-lock.json').read_bytes())
+        browser={'node':LOCK['node'],'chrome_sha256':LOCK['chrome']['sha256'],'npm_lock_sha256':sha(FIXTURES/'browser/package-lock.json')}
+        for valid in (bare,bare+' ',bare+' \n',stable,stable+'\n',stable+'\r\n'):
+            self.assertTrue(valid_chrome_version(valid,version),valid)
+        for prepared in (bare,stable):
+            for actual in (bare+' \n',stable+'\n'):
+                with self.subTest(prepared=prepared,actual=actual):
+                    browser['chrome']=prepared
+                    (self.lane/'chrome-version.txt').write_text(actual)
+                    verify_browser_runtime(self.lane,browser)
+
+    def test_browser_version_rejects_foreign_channel_brand_and_version(self):
+        version=LOCK['chrome']['version']
+        valid=f'Google Chrome for Testing {version} stable'
+        invalid=(
+            f'Google Chrome for Testing {version} beta',
+            f'Google Chrome for Testing {version} dev',
+            f'Google Chrome {version} stable',
+            f'Chromium {version}',
+            f'Google Chrome for Testing {version}.0',
+            f'Google Chrome for Testing {version.rsplit(".",1)[0]}',
+            f'Google Chrome for Testing {version.rsplit(".",1)[0]}.999 stable',
+            valid+' unexpected',
+            valid+'\n'+valid,
+            f'Google Chrome for Testing  {version}',
+            ' '+valid,
+            valid+'\n\n',
+            valid+' stable',
+        )
+        (self.lane/'node-version.txt').write_text('v'+LOCK['node'])
+        (self.lane/'package-lock.json').write_bytes((FIXTURES/'browser/package-lock.json').read_bytes())
+        browser={'node':LOCK['node'],'chrome':valid,'chrome_sha256':LOCK['chrome']['sha256'],'npm_lock_sha256':sha(FIXTURES/'browser/package-lock.json')}
+        for actual in invalid:
+            with self.subTest(actual=actual):
+                self.assertFalse(valid_chrome_version(actual,version))
+                (self.lane/'chrome-version.txt').write_text(actual)
+                with self.assertRaisesRegex(ValueError,'actual lane runtime'):
+                    verify_browser_runtime(self.lane,browser)
+                (self.lane/'chrome-version.txt').write_text(valid)
+                with self.assertRaisesRegex(ValueError,'frozen preparation'):
+                    verify_browser_runtime(self.lane,{**browser,'chrome':actual})
 
 
 class ScopedCleanupTest(unittest.TestCase):

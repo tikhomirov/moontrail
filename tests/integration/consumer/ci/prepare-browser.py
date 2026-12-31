@@ -8,6 +8,8 @@ import shlex
 import shutil
 import subprocess
 
+from browser_identity import valid_chrome_version
+
 HERE = Path(__file__).resolve().parent
 LOCK = json.loads((HERE / 'runtime-lock.json').read_text())
 
@@ -32,14 +34,14 @@ def main():
     subprocess.run(['unzip', '-q', str(archive), '-d', str(root)], check=True)
     archive.unlink()
     chrome = root / 'chrome-linux64' / 'chrome'
-    actual = subprocess.check_output([str(chrome), '--version'], text=True).strip()
-    if actual != f'Google Chrome for Testing {expected["version"]} stable':
+    actual = subprocess.check_output([str(chrome), '--version'], text=True)
+    if not valid_chrome_version(actual, expected["version"]):
         raise ValueError('Chrome binary version differs from frozen public artifact')
     tools = root / 'tools'
     import os
     subprocess.run(['sh', str(HERE.parent / 'browser' / 'prepare-tools.sh'), str(tools)], check=True, env={**os.environ, 'MOONTRAIL_CHROME': str(chrome)})
     (root / 'browser.env').write_text(f'export MOONTRAIL_CHROME={shlex.quote(str(chrome))}\nexport MOONTRAIL_BROWSER_TOOLS={shlex.quote(str(tools))}\n')
-    (root / 'browser-runtime.json').write_text(json.dumps({'node': LOCK['node'], 'chrome': actual, 'chrome_sha256': expected['sha256'], 'npm_lock_sha256': hashlib.file_digest((tools / 'package-lock.json').open('rb'), 'sha256').hexdigest()}, indent=2) + '\n')
+    (root / 'browser-runtime.json').write_text(json.dumps({'node': LOCK['node'], 'chrome': actual.rstrip(' \r\n'), 'chrome_sha256': expected['sha256'], 'npm_lock_sha256': hashlib.file_digest((tools / 'package-lock.json').open('rb'), 'sha256').hexdigest()}, indent=2) + '\n')
     print('PASS pinned physical browser runtime and exact npm dependency lock')
 
 
