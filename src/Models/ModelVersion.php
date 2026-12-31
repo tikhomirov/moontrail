@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use MoonShine\MoonTrail\Relations\VerifiedVersionActivity;
+use MoonShine\MoonTrail\Relations\VerifiedVersionSubject;
 use MoonShine\MoonTrail\Support\ActivityRuntime;
 use MoonShine\MoonTrail\Versioning\VersionStore;
 
@@ -75,9 +76,7 @@ final class ModelVersion extends Model
     /** @return MorphTo<Model, $this> */
     public function versionable(): MorphTo
     {
-        (new VersionStore)->referenceSubject($this);
-
-        return $this->morphTo();
+        return VerifiedVersionSubject::forVersion($this);
     }
 
     /** @return MorphTo<Model, $this> */

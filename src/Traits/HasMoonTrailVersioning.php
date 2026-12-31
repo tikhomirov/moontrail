@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Support\ObserverRegistrar;
-use MoonShine\MoonTrail\Versioning\VersionStore;
+use MoonShine\MoonTrail\Relations\VerifiedVersionMany;
+use MoonShine\MoonTrail\Relations\VerifiedLatestVersion;
 
 /**
  * Provides versioning capabilities (versions relation, excluded fields, rollback flag).
@@ -23,31 +24,13 @@ trait HasMoonTrailVersioning
      */
     public function versions(): MorphMany
     {
-        $relation = $this->morphMany(ModelVersion::class, 'versionable');
-
-        if ($this->getKey() === null) {
-            $relation->whereRaw('1 = 0');
-        } else {
-            (new VersionStore)->scope($relation->getQuery(), $this);
-        }
-
-        return $relation->orderByDesc('version');
+        return new VerifiedVersionMany(ModelVersion::query(), $this, 'model_versions.versionable_type', 'model_versions.versionable_id', $this->getKeyName());
     }
 
-    /**
-     * @return MorphOne<ModelVersion, $this>
-     */
+    /** @return MorphOne<ModelVersion, $this> */
     public function latestVersion(): MorphOne
     {
-        $relation = $this->morphOne(ModelVersion::class, 'versionable');
-
-        if ($this->getKey() === null) {
-            $relation->whereRaw('1 = 0');
-        } else {
-            (new VersionStore)->scope($relation->getQuery(), $this);
-        }
-
-        return $relation->orderByDesc('version');
+        return new VerifiedLatestVersion(ModelVersion::query(), $this, 'model_versions.versionable_type', 'model_versions.versionable_id', $this->getKeyName());
     }
 
     public function currentVersionNumber(): int

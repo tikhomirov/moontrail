@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MoonShine\MoonTrail\Relations;
+
+use BadMethodCallException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use MoonShine\MoonTrail\Models\ModelVersion;
+use RuntimeException;
+
+/** Shared implementation; arbitrary correlated SQL cannot prove a PHP incarnation anchor. */
+trait VerifiedVersionRelation
+{
+    /** @var array<int,array{string,string,string,string}> */
+    private array $verifiedParents = [];
+
+    private bool $eager = false;
+
+    private mixed $verifiedFrom = null;
+
+    abstract protected function latestOnly(): bool;
+
+    public function addConstraints(): void
+    {
+        if (! static::$constraints) {
+            $this->query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $this->query = VersionRelationScope::direct($this->query, $this->parent, $this->latestOnly());
+    }
+
+    /** @param array<array-key,Model> $models */
+    public function addEagerConstraints(array $models): void
+    {
+        $nested = $this->query->getEagerLoads();
+        [$this->query, $this->verifiedParents] = VersionRelationScope::eager($models, $this->latestOnly());
+        $this->query->setEagerLoads($nested);
+        $this->verifiedFrom = $this->query->getQuery()->from;
+        $this->eager = true;
+    }
+
+    /** @return Collection<int,ModelVersion> */
+    public function getEager(): Collection
+    {
+        $query = $this->query->getQuery();
+
+        if (! $this->eager || $query->from !== $this->verifiedFrom || $query->joins || $query->unions
+            || $query->groups || $query->havings || $query->limit !== null || $query->offset !== null
+            || $query->groupLimit !== null || ($query->columns !== null && $query->columns !== ['*'] && $query->columns !== ['model_versions.*'])) {
+            throw new BadMethodCallException('Unsupported verified version eager query composition.');
+        }
+
+        return $this->query->get();
+    }
+
+    /**
+     * @param array<array-key,Model> $models
+     * @param Collection<int,ModelVersion> $results
+     * @return array<array-key,Model>
+     */
+    public function match(array $models, Collection $results, $relation): array
+    {
+        $groups = [];
+
+        foreach ($results as $version) {
+            $key = serialize(VersionRelationScope::proof($version));
+            $groups[$key][] = $version;
+        }
+
+        foreach ($models as $model) {
+            $proof = $this->verifiedParents[spl_object_id($model)] ?? null;
+            if ($proof === null) {
+                continue;
+            }
+            $records = $groups[serialize($proof)] ?? [];
+
+            if ($this->latestOnly() && count($records) > 1) {
+                throw new RuntimeException('Verified latest version relation returned multiple rows.');
+            }
+            $model->setRelation($relation, $this->latestOnly() ? ($records[0] ?? null) : $this->related->newCollection($records));
+        }
+
+        return $models;
+    }
+
+    /** @param Builder<ModelVersion> $query @param Builder<Model> $parentQuery */
+    public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*']): never
+    {
+        throw new BadMethodCallException('Correlated version relation count/existence is unsupported; query a verified concrete subject.');
+    }
+
+    /** @param array<array-key,mixed> $parameters */
+    public function __call($method, $parameters): mixed
+    {
+        if (str_starts_with(strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
+            throw new BadMethodCallException('Unsupported verified version relation query widening.');
+        }
+
+        return parent::__call($method, $parameters);
+    }
+}
