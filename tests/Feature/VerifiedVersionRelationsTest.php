@@ -45,6 +45,14 @@ class PriorRelationshipVersion extends Model
     }
 }
 
+final class GloballyScopedRelationPost extends TestPost
+{
+    protected static function booted(): void
+    {
+        static::addGlobalScope('visible-relation-subject', static fn ($query) => $query->where('name', '!=', 'Hidden'));
+    }
+}
+
 beforeEach(function (): void {
     config()->set('moontrail.versioning.enabled', false);
 });
@@ -186,4 +194,32 @@ it('does not silently ignore inverse scope-changing or unknown constraints', fun
         ->and(fn () => $version->versionable()->constrain([TestPost::class => static fn ($query) => $query->where('name', 'missing')]))->toThrow(BadMethodCallException::class);
     $filtered = ModelVersion::query()->with(['versionable' => static fn ($query) => $query->where('name', 'missing')])->findOrFail($version->id);
     expect($filtered->versionable)->toBeNull();
+});
+
+it('preserves ordinary non-soft-delete global host scopes and morph-specific eager constraints', function (): void {
+    $visible = GloballyScopedRelationPost::query()->create(['name' => 'Visible']);
+    $hidden = GloballyScopedRelationPost::query()->create(['name' => 'Hidden']);
+    $manager = app(VersionManager::class);
+    $first = $manager->createVersion($visible, 'created');
+    $second = $manager->createVersion($hidden, 'created');
+    expect($first->versionable()->first()?->getKey())->toBe($visible->getKey())
+        ->and($second->versionable()->first())->toBeNull();
+    $versions = ModelVersion::query()->whereKey([$first->id, $second->id])->with([
+        'versionable' => static fn ($query) => $query
+            ->constrain([GloballyScopedRelationPost::class => static fn ($candidate) => $candidate->where('name', 'Visible')])
+            ->morphWith([GloballyScopedRelationPost::class => ['versions']]),
+    ])->orderBy('id')->get();
+    expect($versions[0]->versionable?->getKey())->toBe($visible->getKey())
+        ->and($versions[0]->versionable->versions->pluck('version')->all())->toBe([1])
+        ->and($versions[1]->versionable)->toBeNull();
+});
+
+it('fails explicitly above the concrete eager relationship batch limit', function (): void {
+    $manager = app(VersionManager::class);
+    for ($i = 0; $i < 41; $i++) {
+        $post = TestPost::query()->create(['name' => 'Bounded '.$i]);
+        $manager->createVersion($post, 'created');
+    }
+    expect(fn () => TestPost::query()->with('versions')->get())->toThrow(RuntimeException::class, 'batch limit')
+        ->and(fn () => ModelVersion::query()->with('versionable')->get())->toThrow(RuntimeException::class, 'batch limit');
 });
