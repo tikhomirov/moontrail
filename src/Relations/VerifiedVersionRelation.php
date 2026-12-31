@@ -48,6 +48,14 @@ trait VerifiedVersionRelation
             return (new VersionStore)->query($this->parent)->toBase()->delete();
         }
 
+        if ($method === 'select') {
+            $columns = is_array($parameters[0] ?? null) ? $parameters[0] : $parameters;
+            self::assertFullProjection($columns);
+        }
+        if (in_array($method, ['addSelect', 'selectRaw', 'selectSub'], true)) {
+            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
+        }
+
         if (str_starts_with(mb_strtolower($method), 'orwhere') || in_array($method, ['from', 'fromRaw', 'fromSub', 'join', 'joinSub', 'union', 'unionAll'], true)) {
             throw new BadMethodCallException('Unsupported verified version relation query widening.');
         }
@@ -76,6 +84,33 @@ trait VerifiedVersionRelation
         $this->query->setEagerLoads($nested);
         $this->verifiedFrom = $this->query->getQuery()->from;
         $this->eager = true;
+    }
+
+    /** @param array<array-key,mixed> $columns */
+    private static function assertFullProjection(array $columns): void
+    {
+        if (! in_array($columns, [['*'], ['model_versions.*']], true)) {
+            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
+        }
+    }
+
+    /**
+     * @param array<string> $columns
+     * @return Collection<int,ModelVersion>
+     */
+    public function get($columns = ['*']): Collection
+    {
+        self::assertFullProjection($columns);
+
+        return $this->query->get($columns);
+    }
+
+    /** @param array<string> $columns */
+    public function first($columns = ['*']): ?ModelVersion
+    {
+        self::assertFullProjection($columns);
+
+        return $this->query->first($columns);
     }
 
     /** @return Collection<int,ModelVersion> */

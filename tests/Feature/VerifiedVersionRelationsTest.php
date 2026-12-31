@@ -129,6 +129,8 @@ it('rejects projected-away proof, unsafe widening and manually keyed unsaved dir
     expect($unsaved->versions()->count())->toBe(0)->and($unsaved->latestVersion()->first())->toBeNull();
     expect(fn () => TestPost::query()->select('id')->with('versions')->get())->toThrow(RuntimeException::class, 'fully hydrated')
         ->and(fn () => $post->versions()->orWhere('id', 1)->get())->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->versions()->select('id')->get())->toThrow(BadMethodCallException::class)
+        ->and(fn () => $post->latestVersion()->first(['id']))->toThrow(BadMethodCallException::class)
         ->and(fn () => TestPost::query()->with(['versions' => static fn ($query) => $query->select('id')])->get())->toThrow(BadMethodCallException::class)
         ->and(fn () => TestPost::query()->with(['versions' => static fn ($query) => $query->orWhere('id', 1)])->get())->toThrow(BadMethodCallException::class);
 });
