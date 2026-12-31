@@ -1,6 +1,6 @@
 {
     "name": "tikhomirov/moontrail",
-    "description": "Advanced logging with visual diffs, model versioning, and transactional rollback for Laravel apps — MoonShine, Livewire, or headless UI",
+    "description": "Track Eloquent changes, compare field values and restore model versions in Laravel with MoonShine, Livewire or a headless API.",
     "homepage": "https://github.com/tikhomirov/moontrail",
     "type": "library",
     "license": "MIT",
@@ -17,7 +17,9 @@
         "audit",
         "versioning",
         "rollback",
-        "admin-panel"
+        "eloquent",
+        "livewire",
+        "audit-trail"
     ],
     "minimum-stability": "dev",
     "prefer-stable": true,
@@ -32,7 +34,7 @@
     "suggest": {
         "moonshine/moonshine": "Optional MoonShine admin UI (^4.8 or ^5.0). MoonShine 5 requires PHP 8.4.",
         "livewire/livewire": "Livewire and Blade UI (^3.0)",
-        "spatie/laravel-activitylog": "Required when using the 'spatie' or 'auto' activity logger (^4.7)"
+        "spatie/laravel-activitylog": "Optional activity backend for spatie or auto mode (^4.7)"
     },
     "require-dev": {
         "moonshine/moonshine": "^4.8 || ^5.0",
@@ -43,7 +45,7 @@
         "phpstan/phpstan": "^2.0",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.18",
-        "rector/rector": "^2.0"
+        "rector/rector": "^2.9.8"
     },
     "autoload": {
         "psr-4": {

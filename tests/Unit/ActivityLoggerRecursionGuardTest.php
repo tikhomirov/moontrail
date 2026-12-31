@@ -11,7 +11,7 @@ it('throws clear exception when custom logger is not manually bound', function (
     app()->forgetInstance(ActivityLoggerContract::class);
 
     expect(static fn () => app(ActivityLoggerContract::class))
-        ->toThrow(RuntimeException::class, 'configured_driver=custom; missing_binding=MoonShine\\MoonTrail\\Contracts\\ActivityLoggerContract');
+        ->toThrow(RuntimeException::class, 'configured_driver=custom; missing_binding=' . ActivityLoggerContract::class);
 });
 
 it('throws clear exception when custom query is not manually bound', function (): void {
@@ -20,5 +20,5 @@ it('throws clear exception when custom query is not manually bound', function ()
     app()->forgetInstance(ActivityQueryContract::class);
 
     expect(static fn () => app(ActivityQueryContract::class))
-        ->toThrow(RuntimeException::class, 'configured_driver=custom; missing_binding=MoonShine\\MoonTrail\\Contracts\\ActivityQueryContract');
+        ->toThrow(RuntimeException::class, 'configured_driver=custom; missing_binding=' . ActivityQueryContract::class);
 });

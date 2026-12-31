@@ -66,7 +66,7 @@
                                 </span>
                                 @if($isLatest)
                                     <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                                        {{ __('moontrail::ui.status') }}: Текущая
+                                        {{ __('moontrail::ui.status') }}: {{ __('moontrail::ui.current') }}
                                     </span>
                                 @endif
                                 <span class="text-xs text-slate-500 dark:text-slate-400">
@@ -130,7 +130,7 @@
 
     {{-- Rollback Confirmation Modal --}}
     @if($confirmingRollback && $selectedVersion !== null)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        <div class="fixed !mt-0 inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
              x-transition:enter="ease-out duration-200"
              x-transition:leave="ease-in duration-150">
             <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-md w-full p-6 space-y-4">

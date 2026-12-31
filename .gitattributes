@@ -24,3 +24,4 @@ tui.json                    export-ignore
 tui.jsonc                   export-ignore
 /tests/                     export-ignore
 *.png                       export-ignore
+/resources/assets/*.png -export-ignore

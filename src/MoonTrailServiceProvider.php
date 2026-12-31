@@ -7,11 +7,18 @@ namespace MoonShine\MoonTrail;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 use MoonShine\Contracts\Core\DependencyInjection\CoreContract;
 use MoonShine\Contracts\Core\ResourceContract;
+use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\MoonTrail\Activity\DatabaseActivityQuery;
 use MoonShine\MoonTrail\Activity\NullActivityQuery;
 use MoonShine\MoonTrail\Activity\SpatieActivityQuery;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDetailModal;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDiffModal;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityIndex;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimeline;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimelineModal;
 use MoonShine\MoonTrail\Console\Commands\InstallMoonTrailCommand;
 use MoonShine\MoonTrail\Console\Commands\OptimizeActivityIndexesCommand;
 use MoonShine\MoonTrail\Console\Commands\PruneMoonTrailCommand;
@@ -92,23 +99,23 @@ final class MoonTrailServiceProvider extends ServiceProvider
         }
 
         if (config('moontrail.ui_adapter') === 'moonshine') {
-            if (! class_exists(\MoonShine\Laravel\MoonShineAuth::class)) {
+            if (! class_exists(MoonShineAuth::class)) {
                 throw new RuntimeException('MoonTrail MoonShine UI requires moonshine/moonshine.');
             }
 
             $this->registerResource();
         }
 
-        if (config('moontrail.ui_adapter') === 'livewire' && ! class_exists(\Livewire\Livewire::class)) {
+        if (config('moontrail.ui_adapter') === 'livewire' && ! class_exists(Livewire::class)) {
             throw new RuntimeException('MoonTrail Livewire UI requires livewire/livewire.');
         }
 
         if (config('moontrail.ui_adapter') === 'livewire') {
-            \Livewire\Livewire::component('moontrail-timeline', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimeline::class);
-            \Livewire\Livewire::component('moontrail-timeline-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimelineModal::class);
-            \Livewire\Livewire::component('moontrail-diff-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDiffModal::class);
-            \Livewire\Livewire::component('moontrail-detail-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDetailModal::class);
-            \Livewire\Livewire::component('moontrail-index', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityIndex::class);
+            Livewire::component('moontrail-timeline', ActivityTimeline::class);
+            Livewire::component('moontrail-timeline-modal', ActivityTimelineModal::class);
+            Livewire::component('moontrail-diff-modal', ActivityDiffModal::class);
+            Livewire::component('moontrail-detail-modal', ActivityDetailModal::class);
+            Livewire::component('moontrail-index', ActivityIndex::class);
         }
 
         $this->registerAutoTracking();
@@ -164,7 +171,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
             return;
         }
 
-        if (! class_exists(\MoonShine\Laravel\MoonShineAuth::class)) {
+        if (! class_exists(MoonShineAuth::class)) {
             return;
         }
 
@@ -222,7 +229,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
 
     private function registerActivityQueryUi(): void
     {
-        $this->app->singleton(ActivityQueryUiContract::class, function (): \MoonShine\MoonTrail\Contracts\ActivityQueryUiContract {
+        $this->app->singleton(ActivityQueryUiContract::class, function (): ActivityQueryUiContract {
             $query = $this->app->make(ActivityQueryContract::class);
 
             if (! $query instanceof ActivityQueryUiContract) {
@@ -237,7 +244,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
 
     private function registerModelBackedActivityQuery(): void
     {
-        $this->app->singleton(ModelBackedActivityQueryContract::class, function (): \MoonShine\MoonTrail\Contracts\ModelBackedActivityQueryContract {
+        $this->app->singleton(ModelBackedActivityQueryContract::class, function (): ModelBackedActivityQueryContract {
             $query = $this->app->make(ActivityQueryContract::class);
 
             if (! $query instanceof ModelBackedActivityQueryContract) {

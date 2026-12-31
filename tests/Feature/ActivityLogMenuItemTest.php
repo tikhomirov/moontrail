@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use MoonShine\MenuManager\MenuGroup;
 use MoonShine\MenuManager\MenuItem;
 use MoonShine\MoonTrail\Support\MoonTrailMenuItem;
@@ -210,7 +211,7 @@ it('does not mark Logs menu active on unrelated admin pages', function (): void 
     $allItem = $items[0];
     $modelItem = $items[1];
 
-    app()->instance('request', Illuminate\Http\Request::create(
+    app()->instance('request', Request::create(
         '/admin/resource/conversion-dashboard-page/page',
         'GET',
     ));
@@ -235,7 +236,7 @@ it('marks All item active only on MoonTrail pages without subject_type', functio
     $allItem = $items[0];
     $modelItem = $items[1];
 
-    app()->instance('request', Illuminate\Http\Request::create(
+    app()->instance('request', Request::create(
         '/admin/resource/moon-trail-resource/index-page',
         'GET',
     ));
@@ -260,7 +261,7 @@ it('marks model sub-item active when subject_type filter matches', function (): 
     $allItem = $items[0];
     $modelItem = $items[1];
 
-    app()->instance('request', Illuminate\Http\Request::create(
+    app()->instance('request', Request::create(
         '/admin/resource/moon-trail-resource/index-page',
         'GET',
         ['subject_type' => TestPost::class],

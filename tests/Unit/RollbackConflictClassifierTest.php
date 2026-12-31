@@ -11,7 +11,7 @@ it('classifies a db constraint violation as db_constraint reason', function (): 
         connectionName: 'testing',
         sql: 'INSERT INTO test_posts',
         bindings: [],
-        previous: new \PDOException('SQLSTATE[23000]: Integrity constraint violation', 1062),
+        previous: new PDOException('SQLSTATE[23000]: Integrity constraint violation', 1062),
     );
 
     $result = RollbackConflictClassifier::classify($queryException);
@@ -22,7 +22,7 @@ it('classifies a db constraint violation as db_constraint reason', function (): 
 });
 
 it('classifies a generic runtime exception as unknown reason', function (): void {
-    $generic = new \RuntimeException('Something went wrong');
+    $generic = new RuntimeException('Something went wrong');
 
     $result = RollbackConflictClassifier::classify($generic);
 
@@ -32,7 +32,7 @@ it('classifies a generic runtime exception as unknown reason', function (): void
 });
 
 it('preserves original message in classified exception', function (): void {
-    $original = new \RuntimeException('original error message');
+    $original = new RuntimeException('original error message');
 
     $result = RollbackConflictClassifier::classify($original);
 

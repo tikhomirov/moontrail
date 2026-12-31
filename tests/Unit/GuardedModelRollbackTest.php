@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use MoonShine\MoonTrail\Exceptions\NoChangesToRollbackException;
 use MoonShine\MoonTrail\Tests\Fixtures\GuardedPost;
 use MoonShine\MoonTrail\Versioning\RollbackService;
 use MoonShine\MoonTrail\Versioning\VersionManager;
@@ -26,5 +27,5 @@ it('throws no changes exception for guarded model with empty rollback payload', 
     $service = app(RollbackService::class);
 
     expect(static fn () => $service->rollback($post, 1))
-        ->toThrow(\MoonShine\MoonTrail\Exceptions\NoChangesToRollbackException::class);
+        ->toThrow(NoChangesToRollbackException::class);
 });

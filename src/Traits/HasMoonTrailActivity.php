@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Traits;
 
+use Illuminate\Database\Eloquent\Model;
 use RuntimeException;
 use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
  * Provides Spatie activity log integration (LogsActivity + default options).
  * Optional — only useful when using the Spatie logger backend.
  *
- * @mixin \Illuminate\Database\Eloquent\Model
+ * @mixin Model
  */
 trait HasMoonTrailActivity
 {
@@ -24,7 +26,7 @@ trait HasMoonTrailActivity
 
     protected static function bootHasMoonTrailActivity(): void
     {
-        if (! trait_exists(\Spatie\Activitylog\Traits\LogsActivity::class)) {
+        if (! trait_exists(LogsActivity::class)) {
             throw new RuntimeException(
                 'HasMoonTrailActivity requires spatie/laravel-activitylog. Use HasMoonTrailVersioning instead.',
             );
@@ -46,7 +48,7 @@ trait HasMoonTrailActivity
 
     private function ensureSpatieInstalled(): void
     {
-        if (! class_exists(\Spatie\Activitylog\LogOptions::class)) {
+        if (! class_exists(LogOptions::class)) {
             throw new RuntimeException(
                 'HasMoonTrailActivity requires spatie/laravel-activitylog. Use HasMoonTrailVersioning instead.',
             );

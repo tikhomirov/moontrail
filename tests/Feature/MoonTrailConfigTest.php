@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use MoonShine\Laravel\Models\MoonshineUser;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 
@@ -32,15 +33,15 @@ it('reads versioning settings from documented keys', function (): void {
 });
 
 it('reads auto-tracking models from auto_track_models', function (): void {
-    config()->set('moontrail.auto_track_models', [\MoonShine\Laravel\Models\MoonshineUser::class]);
+    config()->set('moontrail.auto_track_models', [MoonshineUser::class]);
 
-    expect(MoonTrailConfig::autoTrackModels())->toBe([\MoonShine\Laravel\Models\MoonshineUser::class]);
+    expect(MoonTrailConfig::autoTrackModels())->toBe([MoonshineUser::class]);
 });
 
 it('reads menu models from tracked_models', function (): void {
-    config()->set('moontrail.tracked_models', [\MoonShine\Laravel\Models\MoonshineUser::class]);
+    config()->set('moontrail.tracked_models', [MoonshineUser::class]);
 
-    expect(MoonTrailConfig::menuModels())->toBe([\MoonShine\Laravel\Models\MoonshineUser::class]);
+    expect(MoonTrailConfig::menuModels())->toBe([MoonshineUser::class]);
 });
 
 it('reads resource registration from resource.in_menu', function (): void {

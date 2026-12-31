@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use MoonShine\MoonTrail\Enums\ChangeType;
+use MoonShine\MoonTrail\Exceptions\VersionLimitExceededException;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Versioning\VersionManager;
 
@@ -109,7 +110,7 @@ it('throws when strategy is prevent and limit is reached', function (): void {
     $manager->createVersion($post, 'created');
 
     expect(static fn () => $manager->createVersion($post, 'updated'))
-        ->toThrow(\MoonShine\MoonTrail\Exceptions\VersionLimitExceededException::class);
+        ->toThrow(VersionLimitExceededException::class);
 
     expect($post->versions()->count())->toBe(1);
 });

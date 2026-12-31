@@ -11,6 +11,7 @@ use MoonShine\MoonTrail\Enums\ActivityEvent;
 use MoonShine\MoonTrail\Support\MoonTrailAuthResolver;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\MoonTrailLogger;
+use Spatie\Activitylog\Traits\LogsActivity;
 use Throwable;
 
 use function array_diff_key;
@@ -189,12 +190,12 @@ final class MoonTrailObserver
 
         if (in_array(Traits\HasMoonTrailVersioning::class, class_uses_recursive($model), true)
             && ! in_array(Traits\HasMoonTrailActivity::class, class_uses_recursive($model), true)
-            && ! in_array(\Spatie\Activitylog\Traits\LogsActivity::class, class_uses_recursive($model), true)
+            && ! in_array(LogsActivity::class, class_uses_recursive($model), true)
         ) {
             return false;
         }
 
-        return ! in_array(\Spatie\Activitylog\Traits\LogsActivity::class, class_uses_recursive($model), true);
+        return ! in_array(LogsActivity::class, class_uses_recursive($model), true);
     }
 
     /**

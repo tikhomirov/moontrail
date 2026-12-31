@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use MoonShine\Laravel\MoonShineAuth;
+use MoonShine\MoonTrail\Contracts\RollbackStrategyContract;
+use MoonShine\MoonTrail\Events\ModelRollingBack;
 use MoonShine\MoonTrail\Exceptions\RollbackCancelledException;
+use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
 use MoonShine\MoonTrail\Tests\Fixtures\AllowRollbackPolicy;
 use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
@@ -23,8 +28,8 @@ it('returns 409 when RollbackConflictException is thrown', function (): void {
     ]);
 
     // Force a DB error inside the transaction by dropping the table in the handler
-    \Illuminate\Support\Facades\Event::listen(
-        \MoonShine\MoonTrail\Events\ModelRollingBack::class,
+    Event::listen(
+        ModelRollingBack::class,
         static function (): void {
             // after this listener returns, the service will try to run the transaction
         },
@@ -32,15 +37,15 @@ it('returns 409 when RollbackConflictException is thrown', function (): void {
 
     // Simulate a DB constraint by overriding the service with one that throws
     $this->app->bind(
-        \MoonShine\MoonTrail\Contracts\RollbackStrategyContract::class,
-        static fn (): object => new class($post) implements \MoonShine\MoonTrail\Contracts\RollbackStrategyContract
+        RollbackStrategyContract::class,
+        static fn (): object => new class($post) implements RollbackStrategyContract
         {
             public function rollback(
-                \Illuminate\Database\Eloquent\Model $model,
+                Model $model,
                 int $targetVersion,
                 ?array $rules = null,
-            ): \Illuminate\Database\Eloquent\Model {
-                throw new \MoonShine\MoonTrail\Exceptions\RollbackConflictException(
+            ): Model {
+                throw new RollbackConflictException(
                     'Unique constraint violation',
                     0,
                     null,
@@ -73,14 +78,14 @@ it('returns 422 when RollbackCancelledException is thrown', function (): void {
     ]);
 
     $this->app->bind(
-        \MoonShine\MoonTrail\Contracts\RollbackStrategyContract::class,
-        static fn (): object => new class implements \MoonShine\MoonTrail\Contracts\RollbackStrategyContract
+        RollbackStrategyContract::class,
+        static fn (): object => new class implements RollbackStrategyContract
         {
             public function rollback(
-                \Illuminate\Database\Eloquent\Model $model,
+                Model $model,
                 int $targetVersion,
                 ?array $rules = null,
-            ): \Illuminate\Database\Eloquent\Model {
+            ): Model {
                 throw new RollbackCancelledException('Cancelled by listener.');
             }
         },

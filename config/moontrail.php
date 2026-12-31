@@ -1,6 +1,8 @@
 <?php
 
 declare(strict_types=1);
+use MoonShine\MoonTrail\Models\MoonTrailActivity;
+use MoonShine\MoonTrail\Resources\MoonTrailResource;
 
 return [
     'ui_adapter' => 'headless',
@@ -44,7 +46,7 @@ return [
     | MoonTrail activity fields.
     |
     */
-    'activity_model' => \MoonShine\MoonTrail\Models\MoonTrailActivity::class,
+    'activity_model' => MoonTrailActivity::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -208,7 +210,7 @@ return [
     */
     'resource' => [
         // Resource class (can be replaced with a custom one).
-        'class' => \MoonShine\MoonTrail\Resources\MoonTrailResource::class,
+        'class' => MoonTrailResource::class,
 
         // Register the resource with MoonShine core (required for menu).
         'in_menu' => true,

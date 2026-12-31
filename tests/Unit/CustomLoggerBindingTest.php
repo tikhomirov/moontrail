@@ -31,7 +31,7 @@ it('uses manually bound custom logger and query in custom mode', function (): vo
     {
         public function paginate(array $filters): LengthAwarePaginator
         {
-            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
+            return new Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
         }
 
         public function find(int|string $id): ?ActivityRecordContract
@@ -71,10 +71,10 @@ it('does not require deprecated ui/model-backed query contracts in custom mode',
     {
         public function paginate(array $filters): LengthAwarePaginator
         {
-            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
+            return new Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
         }
 
-        public function find(int|string $id): ?\MoonShine\MoonTrail\Contracts\ActivityRecordContract
+        public function find(int|string $id): ?ActivityRecordContract
         {
             return null;
         }
@@ -106,10 +106,10 @@ it('keeps deprecated compatibility binding for activity query ui contract', func
     {
         public function paginate(array $filters): LengthAwarePaginator
         {
-            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
+            return new Illuminate\Pagination\LengthAwarePaginator([], 0, 1, 1);
         }
 
-        public function find(int|string $id): ?\MoonShine\MoonTrail\Contracts\ActivityRecordContract
+        public function find(int|string $id): ?ActivityRecordContract
         {
             return null;
         }

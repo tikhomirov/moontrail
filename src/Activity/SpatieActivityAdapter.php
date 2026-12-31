@@ -15,7 +15,7 @@ final readonly class SpatieActivityAdapter implements ModelBackedActivityRecordC
         private Activity $activity,
     ) {}
 
-    public function model(): \Spatie\Activitylog\Models\Activity
+    public function model(): Activity
     {
         return $this->activity;
     }

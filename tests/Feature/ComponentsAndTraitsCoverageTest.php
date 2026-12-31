@@ -8,6 +8,7 @@ use MoonShine\MoonTrail\Diff\FieldChange;
 use MoonShine\MoonTrail\Enums\ChangeType;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPostResource;
+use MoonShine\MoonTrail\Tests\Fixtures\TestPostWithActivityTrait;
 use MoonShine\MoonTrail\Tests\Fixtures\TestTabPostResource;
 
 it('renders ActivityTab component with default and customized settings', function (): void {
@@ -39,7 +40,7 @@ it('exercises DiffViewer compact and onlyChanged modes', function (): void {
 });
 
 it('exercises HasMoonTrailActivity trait options', function (): void {
-    $model = new \MoonShine\MoonTrail\Tests\Fixtures\TestPostWithActivityTrait;
+    $model = new TestPostWithActivityTrait;
     $model->name = 'Trait Post';
     $model->save();
 
