@@ -1,8 +1,13 @@
-# About MoonTrail
+# MoonTrail
 
-## Why "MoonTrail"?
+Track Eloquent changes, compare field values and restore previous versions in Laravel. Use MoonShine, Livewire or your own interface.
 
-MoonTrail was named after a northern mythology concept where moonlight reveals what is hidden in shadow.
-For this package, the name reflects its purpose: exposing full model-change history, including deleted, overwritten, and rolled-back data.
+[Installation](README.md) · [Integration for coding agents](resources/boost/skills/moontrail-integration/SKILL.md) · [Reference](GUIDE.md)
 
-The visual identity is aligned with the Polaris MoonShine theme and arctic-inspired palette.
+## GitHub topics
+
+laravel, eloquent, audit-trail, activity-log, versioning, rollback, moonshine, livewire, laravel-boost
+
+## Artwork
+
+[Logo](resources/assets/moontrail-logo.svg) · [README banner](resources/assets/moontrail-banner.svg)

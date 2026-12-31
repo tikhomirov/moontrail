@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Cancel a rollback when an Eloquent listener vetoes saving the restored model.
+- Add Laravel Boost guidelines and an integration skill for existing applications.
+- Refresh the English and Russian quick starts, artwork and reference guides.
+- Refresh development dependencies and test stable MoonShine 5 in CI.
+
 ## 1.3.2 - 2026-12-18
 
 ### Added

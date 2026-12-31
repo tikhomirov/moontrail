@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360"><title>MoonTrail</title>
+<defs>
+<linearGradient id="sky" x2="1" y2=".4"><stop stop-color="#0b1027"/><stop offset=".58" stop-color="#192254"/><stop offset="1" stop-color="#493482"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#56ffdc" stop-opacity=".6"/><stop offset="1" stop-color="#48dbe6" stop-opacity="0"/></radialGradient></defs>
+<rect width="1200" height="360" fill="url(#sky)"/>
+<ellipse cx="966" cy="215" rx="380" ry="280" fill="url(#glow)"/><circle cx="772" cy="99" r="1" opacity=".65" fill="white"/>
+<circle cx="669" cy="54" r="1.6" opacity=".65" fill="white"/>
+<circle cx="584" cy="26" r="1" opacity=".65" fill="white"/>
+<circle cx="793" cy="134" r="1" opacity=".65" fill="white"/>
+<circle cx="950" cy="169" r="1" opacity=".65" fill="white"/>
+<circle cx="1010" cy="129" r="1" opacity=".65" fill="white"/>
+<circle cx="939" cy="131" r="1.6" opacity=".65" fill="white"/>
+<circle cx="736" cy="108" r="1" opacity=".65" fill="white"/>
+<circle cx="1036" cy="64" r="1" opacity=".65" fill="white"/>
+<circle cx="813" cy="138" r="1" opacity=".65" fill="white"/>
+<circle cx="1025" cy="102" r="1.6" opacity=".65" fill="white"/>
+<circle cx="656" cy="174" r="1" opacity=".65" fill="white"/>
+<circle cx="639" cy="21" r="1" opacity=".65" fill="white"/>
+<circle cx="1175" cy="101" r="1" opacity=".65" fill="white"/>
+<circle cx="599" cy="91" r="1" opacity=".65" fill="white"/>
+<circle cx="628" cy="132" r="1.6" opacity=".65" fill="white"/>
+<circle cx="1069" cy="58" r="1.6" opacity=".65" fill="white"/>
+<circle cx="685" cy="160" r="1" opacity=".65" fill="white"/>
+<circle cx="1092" cy="14" r="1" opacity=".65" fill="white"/>
+<circle cx="738" cy="42" r="1.6" opacity=".65" fill="white"/>
+<circle cx="1007" cy="191" r="1.6" opacity=".65" fill="white"/>
+<circle cx="995" cy="78" r="1.6" opacity=".65" fill="white"/>
+<circle cx="905" cy="114" r="1" opacity=".65" fill="white"/>
+<circle cx="702" cy="158" r="1" opacity=".65" fill="white"/>
+<circle cx="1084" cy="181" r="1" opacity=".65" fill="white"/>
+<circle cx="905" cy="169" r="1" opacity=".65" fill="white"/>
+<circle cx="1055" cy="164" r="1" opacity=".65" fill="white"/>
+<circle cx="856" cy="43" r="1" opacity=".65" fill="white"/>
+<circle cx="1081" cy="77" r="1.6" opacity=".65" fill="white"/>
+<circle cx="613" cy="134" r="1.6" opacity=".65" fill="white"/>
+<circle cx="1098" cy="61" r="1" opacity=".65" fill="white"/>
+<circle cx="789" cy="8" r="1" opacity=".65" fill="white"/>
+<circle cx="891" cy="61" r="1" opacity=".65" fill="white"/>
+<circle cx="574" cy="113" r="1" opacity=".65" fill="white"/>
+<circle cx="925" cy="81" r="1.6" opacity=".65" fill="white"/>
+<circle cx="966" cy="49" r="1.6" opacity=".65" fill="white"/>
+<circle cx="945" cy="34" r="1" opacity=".65" fill="white"/>
+<circle cx="566" cy="56" r="1" opacity=".65" fill="white"/>
+<circle cx="847" cy="34" r="1" opacity=".65" fill="white"/>
+<circle cx="929" cy="92" r="1" opacity=".65" fill="white"/>
+<circle cx="1122" cy="116" r="1" opacity=".65" fill="white"/>
+<circle cx="682" cy="109" r="1.6" opacity=".65" fill="white"/>
+<circle cx="996" cy="109" r="1" opacity=".65" fill="white"/>
+<circle cx="622" cy="155" r="1" opacity=".65" fill="white"/>
+<circle cx="835" cy="188" r="1" opacity=".65" fill="white"/>
+<circle cx="574" cy="26" r="1.6" opacity=".65" fill="white"/>
+<circle cx="649" cy="138" r="1.6" opacity=".65" fill="white"/>
+<circle cx="908" cy="44" r="1.6" opacity=".65" fill="white"/>
+<circle cx="1039" cy="186" r="1" opacity=".65" fill="white"/>
+<circle cx="1158" cy="21" r="1" opacity=".65" fill="white"/>
+<circle cx="557" cy="40" r="1" opacity=".65" fill="white"/>
+<circle cx="935" cy="173" r="1.6" opacity=".65" fill="white"/>
+<circle cx="663" cy="195" r="1" opacity=".65" fill="white"/>
+<circle cx="899" cy="88" r="1" opacity=".65" fill="white"/>
+<circle cx="543" cy="170" r="1" opacity=".65" fill="white"/>
+<circle cx="755" cy="20" r="1.6" opacity=".65" fill="white"/>
+<circle cx="573" cy="199" r="1.6" opacity=".65" fill="white"/>
+<circle cx="716" cy="50" r="1" opacity=".65" fill="white"/>
+<circle cx="981" cy="118" r="1" opacity=".65" fill="white"/>
+<circle cx="625" cy="56" r="1.6" opacity=".65" fill="white"/>
+<circle cx="769" cy="132" r="1" opacity=".65" fill="white"/>
+<circle cx="698" cy="102" r="1" opacity=".65" fill="white"/>
+<circle cx="651" cy="153" r="1.6" opacity=".65" fill="white"/>
+<circle cx="1003" cy="170" r="1" opacity=".65" fill="white"/>
+<circle cx="990" cy="136" r="1.6" opacity=".65" fill="white"/>
+<circle cx="632" cy="188" r="1" opacity=".65" fill="white"/>
+<circle cx="954" cy="146" r="83" fill="#fff5da"/>
+<path fill="#5060a0" d="M470 330L750 135 832 204 892 155 1004 230 1140 111 1200 162V360H470Z"/>
+<path fill="#c2e9fc" d="M675 188L750 135 832 204 752 162 762 182 740 164ZM1035 203L1140 111 1200 162 1141 134 1147 157 1128 143Z"/>
+<path fill="#26356a" d="M450 360L707 203 757 222 851 176 975 249 1100 181 1200 212V360Z"/>
+<path fill="#101836" d="M0 309Q245 279 449 319L663 237 894 282 1026 234 1200 261V360H0Z"/>
+<path fill="#52efd1" d="M955 208C1050 237 743 244 905 274S994 323 923 360H729C979 306 901 304 836 279S1033 232 955 208"/>
+<g fill="#101836" stroke="#71ffe1" stroke-width="5"><circle cx="955" cy="208" r="6"/><circle cx="862" cy="263" r="10"/><circle cx="939" cy="325" r="15"/></g>
+<g transform="translate(57 91) scale(.83)"><path fill="#f3faff" d="M75 11A44 44 0 1 0 116 76A39 39 0 0 1 75 11Z"/>
+<path fill="#55efce" d="M98 14Q100 32 116 34Q100 36 98 54Q95 36 80 34Q95 32 98 14Z"/>
+<path d="M14 109Q56 77 91 91" stroke="#101836" stroke-width="16" fill="none"/>
+<path d="M14 109Q56 77 91 91" stroke="#55efce" stroke-width="8" stroke-linecap="round" fill="none"/>
+<circle cx="97" cy="92" r="13" fill="#55efce" stroke="#101836" stroke-width="6"/></g>
+<g font-family="DejaVu Sans,sans-serif"><text x="179" y="175" font-weight="bold" font-size="75" letter-spacing="-4" fill="white">MoonTrail</text>
+<text x="71" y="241" font-size="26" fill="#bffaf1">Version history for Laravel</text></g>
+</svg>

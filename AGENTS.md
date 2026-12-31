@@ -3,13 +3,7 @@
 > Guidance for AI agents (Copilot, Claude Code, Cursor, etc.) working on this repository.
 > Read this file fully before making any changes.
 
----
-
-
-## Вход
-
-Email:    test@example.com
-Password: password
+For integration into a host application, follow [the integration skill](resources/boost/skills/moontrail-integration/SKILL.md). The instructions below are for package contributors.
 
 ## 1. Package Purpose and Architecture
 
@@ -254,7 +248,7 @@ moontrail/
 
 ### Prerequisites
 
-- PHP 8.2+
+- PHP 8.4 for the locked development dependencies (runtime minimum 8.2)
 - Composer 2.x
 - A companion Laravel app for manual testing (see below)
 
@@ -793,18 +787,18 @@ Use `kebab-case`. Branch names must be ASCII, no spaces.
 ### Workflow
 
 ```
-main (stable, tagged releases)
+master (stable, tagged releases)
  └── feat/*, fix/*, ... (development branches)
 ```
 
-1. **Branch from `main`** for every unit of work.
+1. **Branch from `master`** for every unit of work.
 2. Keep branches focused — one feature or fix per branch.
 3. Run the full CI check locally before pushing:
    ```bash
    ./vendor/bin/pest && ./vendor/bin/phpstan analyse --configuration=phpstan.neon.dist
    ```
-4. Open a PR to `main`. Squash-merge is preferred to keep history linear.
-5. Tag releases on `main` using [SemVer](https://semver.org/):
+4. Open a PR to `master`. Squash-merge is preferred to keep history linear.
+5. Tag releases on `master` using [SemVer](https://semver.org/):
    - `PATCH` — bug fixes, no API changes
    - `MINOR` — new features, backwards-compatible
    - `MAJOR` — breaking changes to contracts, config keys, or DB schema
