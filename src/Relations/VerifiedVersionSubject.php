@@ -89,6 +89,7 @@ final class VerifiedVersionSubject extends MorphTo
             || $this->morphableEagerLoadCounts !== []) {
             throw new BadMethodCallException('Unsupported verified version subject query composition.');
         }
+
         foreach ($this->versions as $version) {
             $subject = (new VersionStore)->referenceSubject($version);
             $query = self::scopedQuery($subject);
@@ -149,6 +150,19 @@ final class VerifiedVersionSubject extends MorphTo
         return new Collection($subject instanceof Model ? [$subject] : []);
     }
 
+    // Eloquent hasMorph/whereHasMorph bypass getRelationExistenceQuery
+    // and synthesize ordinary belongsTo joins from these metadata getters.
+    // No such unverified morph query is part of the guarded relationship API.
+    public function getMorphType(): never
+    {
+        throw new BadMethodCallException('Correlated version subject query composition is unsupported.');
+    }
+
+    public function getForeignKeyName(): never
+    {
+        throw new BadMethodCallException('Correlated version subject query composition is unsupported.');
+    }
+
     /** @param Builder<Model> $query @param Builder<ModelVersion> $parentQuery */
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*']): never
     {
@@ -196,10 +210,14 @@ final class VerifiedVersionSubject extends MorphTo
         return parent::constrain($callbacks);
     }
 
-    /** @param Builder<Model> $query @param array<array-key,mixed> $parameters */
+    /**
+     * @param Builder<Model> $query
+     * @param array<array-key,mixed> $parameters
+     */
     private static function applyFilter(Builder $query, string $method, array $parameters): void
     {
         $filter = [$query, $method];
+
         if (! is_callable($filter)) {
             throw new BadMethodCallException('Unsupported verified version subject query composition.');
         }

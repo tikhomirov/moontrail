@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Str;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Versioning\VersionManager;
@@ -49,7 +50,7 @@ final class GloballyScopedRelationPost extends TestPost
 {
     protected static function booted(): void
     {
-        static::addGlobalScope('visible-relation-subject', static fn ($query) => $query->where('name', '!=', 'Hidden'));
+        self::addGlobalScope('visible-relation-subject', static fn ($query) => $query->where('name', '!=', 'Hidden'));
     }
 }
 
@@ -143,8 +144,8 @@ it('retains the host soft-delete scope when resolving a verified inverse subject
 it('does not rebind an inverse eager version with missing or forged proof', function (): void {
     $post = TestPost::query()->create(['name' => 'Example']);
     $version = app(VersionManager::class)->createVersion($post, 'created');
-    expect(fn () => ModelVersion::query()->select('id','versionable_type','versionable_id')->with('versionable')->findOrFail($version->id))->toThrow(RuntimeException::class);
-    $version->forceFill(['identity_generation' => (string) \Illuminate\Support\Str::uuid()])->save();
+    expect(fn () => ModelVersion::query()->select('id', 'versionable_type', 'versionable_id')->with('versionable')->findOrFail($version->id))->toThrow(RuntimeException::class);
+    $version->forceFill(['identity_generation' => (string) Str::uuid()])->save();
     expect(fn () => ModelVersion::query()->with('versionable')->findOrFail($version->id))->toThrow(RuntimeException::class);
 });
 
@@ -217,9 +218,18 @@ it('preserves ordinary non-soft-delete global host scopes and morph-specific eag
 it('fails explicitly above the concrete eager relationship batch limit', function (): void {
     $manager = app(VersionManager::class);
     for ($i = 0; $i < 41; $i++) {
-        $post = TestPost::query()->create(['name' => 'Bounded '.$i]);
+        $post = TestPost::query()->create(['name' => 'Bounded ' . $i]);
         $manager->createVersion($post, 'created');
     }
     expect(fn () => TestPost::query()->with('versions')->get())->toThrow(RuntimeException::class, 'batch limit')
         ->and(fn () => ModelVersion::query()->with('versionable')->get())->toThrow(RuntimeException::class, 'batch limit');
+});
+
+it('rejects polymorphic correlated inverse existence before ordinary morph join construction', function (): void {
+    $post = TestPost::query()->create(['name' => 'Example']);
+    app(VersionManager::class)->createVersion($post, 'created');
+    expect(fn () => ModelVersion::query()->whereHas('versionable')->get())->toThrow(BadMethodCallException::class, 'Correlated version subject')
+        ->and(fn () => ModelVersion::query()->whereHasMorph('versionable', [TestPost::class])->get())->toThrow(BadMethodCallException::class, 'Correlated version subject')
+        ->and(fn () => ModelVersion::query()->whereHasMorph('versionable', '*')->get())->toThrow(BadMethodCallException::class, 'Correlated version subject')
+        ->and(fn () => ModelVersion::query()->withCount('versionable')->get())->toThrow(BadMethodCallException::class, 'Correlated version subject');
 });

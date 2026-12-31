@@ -10,6 +10,7 @@ use MoonShine\MoonTrail\Models\ModelVersion;
 
 /**
  * @template TParent of Model
+ *
  * @extends MorphMany<ModelVersion,TParent>
  */
 final class VerifiedVersionMany extends MorphMany

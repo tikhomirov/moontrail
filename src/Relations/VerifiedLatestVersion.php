@@ -10,6 +10,7 @@ use MoonShine\MoonTrail\Models\ModelVersion;
 
 /**
  * @template TParent of Model
+ *
  * @extends MorphOne<ModelVersion,TParent>
  */
 final class VerifiedLatestVersion extends MorphOne
