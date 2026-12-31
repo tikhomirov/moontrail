@@ -86,3 +86,6 @@ tmp/
 .claude/settings.local.json
 .claude/worktrees/
 # bb-project-folders:gitignore:end
+
+!/resources/assets/*.png
+!/resources/assets/moontrail-banner.jpg

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><title>MoonTrail</title>
-<rect width="128" height="128" rx="30" fill="#101836"/><path fill="#f3faff" d="M75 11A44 44 0 1 0 116 76A39 39 0 0 1 75 11Z"/>
-<path fill="#55efce" d="M98 14Q100 32 116 34Q100 36 98 54Q95 36 80 34Q95 32 98 14Z"/>
-<path d="M14 109Q56 77 91 91" stroke="#101836" stroke-width="16" fill="none"/>
-<path d="M14 109Q56 77 91 91" stroke="#55efce" stroke-width="8" stroke-linecap="round" fill="none"/>
-<circle cx="97" cy="92" r="13" fill="#55efce" stroke="#101836" stroke-width="6"/>
+<rect width="128" height="128" rx="30" fill="#061323"/><path fill="#f3faff" d="M75 11A44 44 0 1 0 116 76A39 39 0 0 1 75 11Z"/>
+<path fill="#38bdf8" d="M98 14Q100 32 116 34Q100 36 98 54Q95 36 80 34Q95 32 98 14Z"/>
+<path d="M14 109Q56 77 91 91" stroke="#061323" stroke-width="16" fill="none"/>
+<path d="M14 109Q56 77 91 91" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" fill="none"/>
+<circle cx="97" cy="92" r="13" fill="#38bdf8" stroke="#061323" stroke-width="6"/>
 </svg>

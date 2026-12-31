@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2026-12-31
 
 - Cancel a rollback when an Eloquent listener vetoes saving the restored model.
 - Add Laravel Boost guidelines and an integration skill for existing applications.
-- Refresh the English and Russian quick starts, artwork and reference guides.
+- Add English and Russian Livewire screenshots, updated quick starts and reference guides.
+- Localize the current version label and align the rollback overlay with the viewport.
 - Refresh development dependencies and test stable MoonShine 5 in CI.
 
 ## 1.3.2 - 2026-12-18

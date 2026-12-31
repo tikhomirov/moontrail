@@ -1,10 +1,19 @@
 # MoonTrail
 
-![MoonTrail — Version history for Laravel](resources/assets/moontrail-banner.svg)
+![MoonTrail — Version history for Laravel](resources/assets/moontrail-banner.jpg)
 
 [English](README.md) · [Справочник](GUIDE.ru.md) · [Packagist](https://packagist.org/packages/tikhomirov/moontrail) · [История изменений](CHANGELOG.md)
 
 **MoonTrail сохраняет историю изменений моделей Eloquent.** Если редактор случайно перезаписал статью, можно сравнить значения полей и вернуть прежний текст. Откат создаст новую версию, а промежуточные правки останутся в истории.
+
+![Сравнение версий статьи в Livewire](resources/assets/ru-history.png)
+
+<details>
+<summary>Как выглядит подтверждение отката</summary>
+
+![Как выглядит подтверждение отката](resources/assets/ru-rollback.png)
+
+</details>
 
 ## Быстрый старт
 

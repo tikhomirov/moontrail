@@ -1,10 +1,19 @@
 # MoonTrail
 
-![MoonTrail — Version history for Laravel](resources/assets/moontrail-banner.svg)
+![MoonTrail — Version history for Laravel](resources/assets/moontrail-banner.jpg)
 
 [Русский](README.ru.md) · [Reference](GUIDE.md) · [Packagist](https://packagist.org/packages/tikhomirov/moontrail) · [Changelog](CHANGELOG.md)
 
 **Track Eloquent changes, compare versions and restore a previous state.** If an editor overwrites a post, you can see which fields changed and restore the earlier values. The restore becomes a new version, so the intervening edits stay in the history.
+
+![Compare post versions in Livewire](resources/assets/en-history.png)
+
+<details>
+<summary>Preview the rollback confirmation</summary>
+
+![Preview the rollback confirmation](resources/assets/en-rollback.png)
+
+</details>
 
 ## Quick start
 

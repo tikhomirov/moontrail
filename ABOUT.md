@@ -10,4 +10,4 @@ laravel, eloquent, audit-trail, activity-log, versioning, rollback, moonshine, l
 
 ## Artwork
 
-[Logo](resources/assets/moontrail-logo.svg) · [README banner](resources/assets/moontrail-banner.svg)
+[Logo](resources/assets/moontrail-logo.svg) · [README banner](resources/assets/moontrail-banner.jpg)
