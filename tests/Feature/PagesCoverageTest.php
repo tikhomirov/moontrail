@@ -54,7 +54,7 @@ it('renders unavailable discovery through the localized Blade view without raw m
     View::composer('moontrail-moonshine::pages.scope-unavailable', static function () use (&$rendered): void {
         $rendered = true;
     });
-    app('translator')->addLines(['moontrail::ui.scope_unavailable' => '<unsafe-scope>'], app()->getLocale());
+    app('translator')->addLines(['ui.scope_unavailable' => '<unsafe-scope>'], app()->getLocale(), 'moontrail');
     $page = app(\MoonShine\MoonTrail\Pages\MoonTrailIndexPage::class);
     $html = (new ReflectionMethod($page, 'renderKpiBlock'))->invoke($page);
     expect($rendered)->toBeTrue()
