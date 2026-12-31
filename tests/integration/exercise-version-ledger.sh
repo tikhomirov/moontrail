@@ -71,6 +71,7 @@ probe provenance-update spatie stock
 for backend in database spatie none auto; do probe runtime-switch-check "$backend"; done
 probe widen-legacy
 probe mixed-init
+probe verified-relations
 probe mixed-check database
 probe mixed-check spatie
 probe init-reset

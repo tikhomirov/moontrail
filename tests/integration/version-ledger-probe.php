@@ -38,6 +38,7 @@ use MoonShine\MoonTrail\Support\ActivityRuntime;
 use MoonShine\MoonTrail\Support\MoonTrailLogger;
 use MoonShine\MoonTrail\Support\OwnedActivitySchema;
 use MoonShine\MoonTrail\Support\SpatiePrivacyBoundary;
+use MoonShine\MoonTrail\Traits\HasMoonTrailVersioning;
 use MoonShine\MoonTrail\Versioning\ConfirmedRollback;
 use MoonShine\MoonTrail\Versioning\IdentityWidening;
 use MoonShine\MoonTrail\Versioning\RollbackService;
@@ -95,6 +96,25 @@ final class MixedProbeSubject extends Model
     protected $fillable = ['id', 'name'];
 
     protected $keyType = 'string';
+}
+
+final class RelationProbeSubject extends Model
+{
+    use HasMoonTrailVersioning;
+
+    public $incrementing = false;
+
+    protected $table = 'probe_mixed_subjects';
+
+    protected $fillable = ['id', 'name'];
+
+    protected $keyType = 'string';
+
+    // This physical Capsule fixture appends through the real VersionManager
+    // explicitly, independently of application observer registration.
+    protected static function bootHasMoonTrailVersioning(): void {}
+
+    protected function initializeHasMoonTrailVersioning(): void {}
 }
 
 final class LedgerProbePolicy
@@ -424,6 +444,58 @@ if ($mode === 'mixed-init') {
         $table->string('subject_id', 64)->nullable()->change();
         $table->string('causer_id', 64)->nullable()->change();
     });
+    exit;
+}
+
+if ($mode === 'verified-relations') {
+    $container['config']->set('moontrail.versioning.max_versions', 0);
+    $ids = ['723', (string) Str::uuid(), (string) Str::ulid()];
+
+    foreach ($ids as $id) {
+        $subject = RelationProbeSubject::query()->create(['id' => $id, 'name' => 'before']);
+        $manager->createVersion($subject, 'created');
+        $subject->update(['name' => 'after']);
+        $manager->createVersion($subject, 'updated');
+    }
+    $subjects = RelationProbeSubject::query()->whereIn('id', $ids)->with(['versions.versionable', 'latestVersion'])->get();
+    if ($subjects->count() !== 3) {
+        throw new RuntimeException('Verified mixed eager parent count mismatch.');
+    }
+    foreach ($subjects as $subject) {
+        if ($subject->versions->pluck('version')->all() !== [2, 1] || $subject->latestVersion?->version !== 2
+            || $subject->latestVersion()->get()->count() !== 1 || $subject->latestVersion()->where('event', 'created')->first() !== null
+            || $subject->versions->first()->versionable?->getKey() !== $subject->getKey()) {
+            throw new RuntimeException('Verified mixed eager/latest/inverse mismatch.');
+        }
+    }
+    $filtered = RelationProbeSubject::query()->whereIn('id', $ids)->with(['latestVersion' => static fn ($query) => $query->where('event', 'created')])->get();
+    foreach ($filtered as $subject) {
+        if ($subject->latestVersion !== null) {
+            throw new RuntimeException('Latest relation incorrectly fell back to an older version.');
+        }
+    }
+    $denied = false;
+    try {
+        RelationProbeSubject::query()->withCount('versions')->get();
+    } catch (BadMethodCallException) {
+        $denied = true;
+    }
+    if (! $denied) {
+        throw new RuntimeException('Unverified correlated count was allowed.');
+    }
+    foreach ($subjects as $subject) {
+        $subject->delete();
+        $manager->recordHardDeletion($subject, null);
+    }
+    ModelVersion::query()->where('versionable_type', RelationProbeSubject::class)->update(['created_at' => \Illuminate\Support\Carbon::now()->subDays(100)]);
+    $store = new VersionStore;
+    $before = $store->restoreManifest($db);
+    $count = $store->pruneBefore(\Illuminate\Support\Carbon::now()->subDays(90), RelationProbeSubject::class);
+    if ($count !== 9 || $store->restoreManifest($db) !== $before
+        || ModelVersion::query()->where('versionable_type', RelationProbeSubject::class)->exists()) {
+        throw new RuntimeException('Known retired mixed payload retention or immutable manifest mismatch.');
+    }
+    echo "PASS {$driver}: verified eager decimal UUID ULID, exact latest and inverse, denied correlated count, age-pruned all 9 known retired payloads while retaining ledger/claims.\n";
     exit;
 }
 
