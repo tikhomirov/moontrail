@@ -26,9 +26,12 @@ trait VerifiedVersionRelation
 
     private mixed $verifiedFrom = null;
 
-    /** @param array<array-key,mixed> $parameters */
     public function __call($method, $parameters): mixed
     {
+        if (! is_array($parameters)) {
+            throw new BadMethodCallException('Invalid verified version relation arguments.');
+        }
+
         // Preserve the established trusted concrete unfiltered delete helper
         // without attempting DELETE against a derived table. The ledger and
         // activity claims are not part of this raw payload operation.
@@ -52,6 +55,7 @@ trait VerifiedVersionRelation
             $columns = is_array($parameters[0] ?? null) ? $parameters[0] : $parameters;
             self::assertFullProjection($columns);
         }
+
         if (in_array($method, ['addSelect', 'selectRaw', 'selectSub'], true)) {
             throw new BadMethodCallException('Verified version relation requires complete proof columns.');
         }
@@ -62,9 +66,10 @@ trait VerifiedVersionRelation
 
         $terminalProjection = [
             'firstOrFail' => 0, 'firstOr' => 0,
-            'find' => 1, 'findOrFail' => 1, 'findMany' => 1, 'findOr' => 1,
-            'paginate' => 1, 'simplePaginate' => 1, 'cursorPaginate' => 1,
+            'find'        => 1, 'findOrFail' => 1, 'findMany' => 1, 'findOr' => 1,
+            'paginate'    => 1, 'simplePaginate' => 1, 'cursorPaginate' => 1,
         ];
+
         if (isset($terminalProjection[$method])) {
             $columns = $parameters['columns'] ?? $parameters[$terminalProjection[$method]] ?? ['*'];
             self::assertFullProjection(is_string($columns) ? [$columns] : (is_array($columns) ? $columns : []));
@@ -101,14 +106,6 @@ trait VerifiedVersionRelation
         $this->query->setEagerLoads($nested);
         $this->verifiedFrom = $this->query->getQuery()->from;
         $this->eager = true;
-    }
-
-    /** @param array<array-key,mixed> $columns */
-    private static function assertFullProjection(array $columns): void
-    {
-        if (! in_array($columns, [['*'], ['model_versions.*']], true)) {
-            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
-        }
     }
 
     /**
@@ -192,5 +189,13 @@ trait VerifiedVersionRelation
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*']): never
     {
         throw new BadMethodCallException('Correlated version relation count/existence is unsupported; query a verified concrete subject.');
+    }
+
+    /** @param array<array-key,mixed> $columns */
+    private static function assertFullProjection(array $columns): void
+    {
+        if (! in_array($columns, [['*'], ['model_versions.*']], true)) {
+            throw new BadMethodCallException('Verified version relation requires complete proof columns.');
+        }
     }
 }
