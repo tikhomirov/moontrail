@@ -20,7 +20,7 @@ final class StylesheetAsset
      */
     public static function url(): string
     {
-        $url = (string) asset(self::RELATIVE_PATH);
+        $url = asset(self::RELATIVE_PATH);
         $path = public_path(self::RELATIVE_PATH);
         $modifiedAt = is_file($path) ? filemtime($path) : false;
 

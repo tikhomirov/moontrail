@@ -153,7 +153,7 @@ it('throws explicit error on detail page when custom query returns non model-bac
             return new LengthAwarePaginator([], 0, 20, 1);
         }
 
-        public function find(int|string $id): \MoonShine\MoonTrail\Contracts\ActivityRecordContract
+        public function find(int|string $id): ActivityRecordContract
         {
             return new class implements ActivityRecordContract
             {
@@ -172,7 +172,7 @@ it('throws explicit error on detail page when custom query returns non model-bac
                     return [];
                 }
 
-                public function getCreatedAt(): \DateTimeInterface
+                public function getCreatedAt(): DateTimeInterface
                 {
                     return now();
                 }
@@ -226,5 +226,5 @@ it('throws explicit error on detail page when custom query returns non model-bac
     $resource->setItem(new TestCustomActivity(['id' => 999]));
 
     expect(static fn (): mixed => $resource->findItem(orFail: true))
-        ->toThrow(RuntimeException::class, 'requires MoonShine\\MoonTrail\\Contracts\\ModelBackedActivityRecordContract');
+        ->toThrow(RuntimeException::class, 'requires ' . ModelBackedActivityRecordContract::class);
 });

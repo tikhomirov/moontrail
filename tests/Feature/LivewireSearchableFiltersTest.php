@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDetailModal;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDiffModal;
 use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityIndex;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimeline;
+use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimelineModal;
 use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Spatie\Activitylog\Models\Activity;
@@ -13,10 +17,10 @@ beforeEach(function (): void {
     config()->set('moontrail.ui_adapter', 'livewire');
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 
-    \Livewire\Livewire::component('moontrail-timeline', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimeline::class);
-    \Livewire\Livewire::component('moontrail-timeline-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimelineModal::class);
-    \Livewire\Livewire::component('moontrail-diff-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDiffModal::class);
-    \Livewire\Livewire::component('moontrail-detail-modal', \MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityDetailModal::class);
+    Livewire::component('moontrail-timeline', ActivityTimeline::class);
+    Livewire::component('moontrail-timeline-modal', ActivityTimelineModal::class);
+    Livewire::component('moontrail-diff-modal', ActivityDiffModal::class);
+    Livewire::component('moontrail-detail-modal', ActivityDetailModal::class);
     Livewire::component('moontrail-index', ActivityIndex::class);
 
     Cache::flush();

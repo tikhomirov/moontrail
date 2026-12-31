@@ -17,6 +17,7 @@ use MoonShine\Contracts\Core\DependencyInjection\CoreContract;
 use MoonShine\Contracts\Core\TypeCasts\DataWrapperContract;
 use MoonShine\Laravel\Resources\ModelResource;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
+use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
 use MoonShine\MoonTrail\Pages\MoonTrailDetailPage;
 use MoonShine\MoonTrail\Pages\MoonTrailIndexPage;
@@ -82,7 +83,7 @@ final class MoonTrailResource extends ModelResource
             return $this->getCaster()->cast($record->model());
         }
 
-        if ($record instanceof \MoonShine\MoonTrail\Contracts\ActivityRecordContract) {
+        if ($record instanceof ActivityRecordContract) {
             throw new RuntimeException(
                 sprintf(
                     'MoonTrail detail page requires %s from ActivityQueryContract::find(), got %s',

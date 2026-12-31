@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Pagination\LengthAwarePaginator;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
@@ -17,9 +18,9 @@ it('loads filter options from database when strategy is database_distinct', func
     {
         public int $distinctCalls = 0;
 
-        public function paginate(array $filters): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+        public function paginate(array $filters): Illuminate\Contracts\Pagination\LengthAwarePaginator
         {
-            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20, 1);
+            return new LengthAwarePaginator([], 0, 20, 1);
         }
 
         public function find(int|string $id): ?ActivityRecordContract
@@ -69,9 +70,9 @@ it('uses static filter options without running distinct query', function (): voi
     {
         public int $distinctCalls = 0;
 
-        public function paginate(array $filters): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+        public function paginate(array $filters): Illuminate\Contracts\Pagination\LengthAwarePaginator
         {
-            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20, 1);
+            return new LengthAwarePaginator([], 0, 20, 1);
         }
 
         public function find(int|string $id): ?ActivityRecordContract

@@ -7,6 +7,7 @@ namespace MoonShine\MoonTrail\Models;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Carbon;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 
 /**
@@ -23,7 +24,7 @@ use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
  * @property string|null $causer_type
  * @property string|int|null $causer_id
  * @property string|null $description
- * @property \Illuminate\Support\Carbon|null $created_at
+ * @property Carbon|null $created_at
  */
 final class MoonTrailActivity extends Model implements ActivityRecordContract
 {
@@ -150,9 +151,7 @@ final class MoonTrailActivity extends Model implements ActivityRecordContract
     protected static function booted(): void
     {
         self::creating(static function (self $model): void {
-            if ($model->created_at === null) {
-                $model->created_at = now();
-            }
+            $model->created_at ??= now();
         });
     }
 

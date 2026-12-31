@@ -188,7 +188,7 @@ final class ActivityIndex extends Component
             'subjectTypeOptions' => $options->subjectTypes(),
             'dateFormat'         => MoonTrailConfig::uiDateFormat(),
             'tableColumnCount'   => $this->tableColumnCount(),
-            'attributeText'      => fn (Model $activity, string $key): string => $this->attributeText($activity, $key),
+            'attributeText'      => $this->attributeText(...),
         ]);
     }
 

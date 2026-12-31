@@ -11,6 +11,7 @@ use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
 use RuntimeException;
+use Spatie\Activitylog\Models\Activity;
 
 final class ActivityRecordFactory
 {
@@ -28,7 +29,7 @@ final class ActivityRecordFactory
             return new DatabaseActivityAdapter($activity);
         }
 
-        if (class_exists(\Spatie\Activitylog\Models\Activity::class) && $activity instanceof \Spatie\Activitylog\Models\Activity) {
+        if (class_exists(Activity::class) && $activity instanceof Activity) {
             return new SpatieActivityAdapter($activity);
         }
 

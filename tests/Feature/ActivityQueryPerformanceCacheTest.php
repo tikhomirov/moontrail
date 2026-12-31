@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use MoonShine\MoonTrail\Activity\DatabaseActivityQuery;
 use MoonShine\MoonTrail\Activity\SpatieActivityQuery;
+use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
+use MoonShine\MoonTrail\Models\MoonTrailActivity;
+use MoonShine\MoonTrail\Support\ActivityLogFilterData;
+use MoonShine\MoonTrail\Support\ActivityLogQuery;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Spatie\Activitylog\Models\Activity;
@@ -198,12 +202,12 @@ it('accepts a string total from plain-numeric cache backends', function (): void
     createActivitiesForCacheTests($post);
 
     $query = new SpatieActivityQuery;
-    $filterData = \MoonShine\MoonTrail\Support\ActivityLogFilterData::fromArray(['event' => 'created']);
+    $filterData = ActivityLogFilterData::fromArray(['event' => 'created']);
     $keyData = $filterData->toArray();
     $keyData['locked_log'] = $filterData->lockedLog;
     $countKey = sprintf(
         'moontrail:count:%s:%s:%s',
-        \MoonShine\MoonTrail\Support\MoonTrailConfig::activityDriver(),
+        MoonTrailConfig::activityDriver(),
         md5($query->modelClass()),
         md5((string) json_encode($keyData)),
     );
@@ -247,11 +251,11 @@ it('keeps length-aware pagination when count cache is disabled but count works',
 
 it('caches count for the native database query as well', function (): void {
     config()->set('moontrail.activity_logger', 'database');
-    config()->set('moontrail.activity_model', \MoonShine\MoonTrail\Models\MoonTrailActivity::class);
+    config()->set('moontrail.activity_model', MoonTrailActivity::class);
 
     // Пересоздаём биндинг под драйвер database.
-    app()->forgetInstance(\MoonShine\MoonTrail\Contracts\ActivityQueryContract::class);
-    app()->bind(\MoonShine\MoonTrail\Contracts\ActivityQueryContract::class, DatabaseActivityQuery::class);
+    app()->forgetInstance(ActivityQueryContract::class);
+    app()->bind(ActivityQueryContract::class, DatabaseActivityQuery::class);
 
     $post = TestPost::query()->create(['name' => 'A']);
     createActivitiesForCacheTests($post);
@@ -278,9 +282,9 @@ it('caches count for the native database query as well', function (): void {
 it('excludes properties from search when search_in_json is false', function (): void {
     config()->set('moontrail.ui.search_in_json', false);
 
-    $filterData = \MoonShine\MoonTrail\Support\ActivityLogFilterData::fromArray(['search' => 'Post']);
+    $filterData = ActivityLogFilterData::fromArray(['search' => 'Post']);
 
-    $sql = mb_strtolower((new \MoonShine\MoonTrail\Support\ActivityLogQuery)->apply(\Spatie\Activitylog\Models\Activity::query(), $filterData)->toSql());
+    $sql = mb_strtolower((new ActivityLogQuery)->apply(Activity::query(), $filterData)->toSql());
 
     expect($sql)->toContain('description')
         ->and($sql)->not->toContain('properties');
@@ -289,9 +293,9 @@ it('excludes properties from search when search_in_json is false', function (): 
 it('includes properties in search when search_in_json is true', function (): void {
     config()->set('moontrail.ui.search_in_json', true);
 
-    $filterData = \MoonShine\MoonTrail\Support\ActivityLogFilterData::fromArray(['search' => 'Post']);
+    $filterData = ActivityLogFilterData::fromArray(['search' => 'Post']);
 
-    $sql = mb_strtolower((new \MoonShine\MoonTrail\Support\ActivityLogQuery)->apply(\Spatie\Activitylog\Models\Activity::query(), $filterData)->toSql());
+    $sql = mb_strtolower((new ActivityLogQuery)->apply(Activity::query(), $filterData)->toSql());
 
     expect($sql)->toContain('properties');
 });

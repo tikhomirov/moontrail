@@ -5,12 +5,16 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\View;
 use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\MoonTrail\Components\ActivityTimeline;
+use MoonShine\MoonTrail\Diff\DiffComputer;
+use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Pages\MoonTrailIndexPage;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
+use MoonShine\MoonTrail\Support\ActivityRecordFactory;
 use MoonShine\MoonTrail\Tests\Fixtures\AllowRollbackPolicy;
 use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPostResource;
+use MoonShine\UI\Components\Layout\Div;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
@@ -221,7 +225,7 @@ it('diff viewer table contains scope=col on th elements', function (): void {
     $post = TestPost::query()->create(['name' => 'A']);
     $post->update(['name' => 'B']);
 
-    $versions = \MoonShine\MoonTrail\Models\ModelVersion::query()
+    $versions = ModelVersion::query()
         ->where('versionable_type', $post->getMorphClass())
         ->where('versionable_id', $post->getKey())
         ->with('author')
@@ -234,14 +238,14 @@ it('diff viewer table contains scope=col on th elements', function (): void {
         $this->markTestSkipped('Need activity_id for diff viewer test');
     }
 
-    $activity = \Spatie\Activitylog\Models\Activity::query()->find($updatedVersion->activity_id);
+    $activity = Activity::query()->find($updatedVersion->activity_id);
 
     if ($activity === null) {
         $this->markTestSkipped('Activity record not found');
     }
 
-    $changes = \MoonShine\MoonTrail\Diff\DiffComputer::fromActivity(
-        app(\MoonShine\MoonTrail\Support\ActivityRecordFactory::class)->fromModel($activity),
+    $changes = DiffComputer::fromActivity(
+        app(ActivityRecordFactory::class)->fromModel($activity),
     );
     $html = (string) view('moontrail::components.diff-viewer', [
         'changes' => $changes,
@@ -288,6 +292,6 @@ it('topLayer wraps kpi, filters and chips in one space-elements container', func
     $wrapper = $layer[1];
 
     expect((string) $link->render())->toContain('rel="stylesheet"')
-        ->and($wrapper)->toBeInstanceOf(\MoonShine\UI\Components\Layout\Div::class)
+        ->and($wrapper)->toBeInstanceOf(Div::class)
         ->and((string) $wrapper->getAttribute('class'))->toContain('space-elements');
 });

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use MoonShine\Laravel\Models\MoonshineUser;
 use MoonShine\MoonTrail\Installer\ConfigUpdater;
 
 it('updates auto_track_models and tracked_models arrays without duplicates', function (): void {
@@ -28,7 +29,7 @@ PHP
     $result = $updater->updateTrackedModels($path, [
         'App\\Models\\User',
         'App\\Models\\User',
-        \MoonShine\Laravel\Models\MoonshineUser::class,
+        MoonshineUser::class,
     ]);
 
     expect($result)->toBeTrue();
@@ -38,9 +39,9 @@ PHP
 
     expect($config['auto_track_models'])->toBe([
         'App\\Models\\User',
-        \MoonShine\Laravel\Models\MoonshineUser::class,
+        MoonshineUser::class,
     ])->and($config['tracked_models'])->toBe([
         'App\\Models\\User',
-        \MoonShine\Laravel\Models\MoonshineUser::class,
+        MoonshineUser::class,
     ]);
 });

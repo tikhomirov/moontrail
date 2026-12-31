@@ -94,19 +94,19 @@ it('fails fast when mutually exclusive prune flags are provided', function (): v
     expect(fn () => $this->artisan('moontrail:prune', [
         '--versions-only' => true,
         '--activity-only' => true,
-    ]))->toThrow(\RuntimeException::class, 'mutually exclusive');
+    ]))->toThrow(RuntimeException::class, 'mutually exclusive');
 });
 
 it('fails fast when --days is zero or negative', function (): void {
     expect(fn () => $this->artisan('moontrail:prune', [
         '--days'          => 0,
         '--versions-only' => true,
-    ]))->toThrow(\RuntimeException::class, '--days must be a positive integer');
+    ]))->toThrow(RuntimeException::class, '--days must be a positive integer');
 
     expect(fn () => $this->artisan('moontrail:prune', [
         '--days'          => -5,
         '--versions-only' => true,
-    ]))->toThrow(\RuntimeException::class, '--days must be a positive integer');
+    ]))->toThrow(RuntimeException::class, '--days must be a positive integer');
 });
 
 it('writes structured prune summary log', function (): void {

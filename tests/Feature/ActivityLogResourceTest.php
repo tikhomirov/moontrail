@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\View;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
@@ -293,7 +294,7 @@ it('applies filters from direct query format', function (): void {
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 
@@ -335,7 +336,7 @@ it('applies filters from moonshine style query format', function (): void {
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 
@@ -377,7 +378,7 @@ it('ignores invalid date filters without throwing errors', function (): void {
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
 
     expect($builder->pluck('id')->all())
@@ -420,7 +421,7 @@ it('applies valid date filters in strict Y-m-d format', function (): void {
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
 
     expect($builder->pluck('id')->all())->toBe([$matched->id]);
@@ -460,7 +461,7 @@ it('searches by properties using fallback like strategy', function (): void {
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 
@@ -497,7 +498,7 @@ it('searches by numeric ids extracted from mixed query like product 46', functio
     $resource = app(MoonTrailResource::class);
     $method = new ReflectionMethod(MoonTrailResource::class, 'modifyQueryBuilder');
 
-    /** @var \Illuminate\Database\Eloquent\Builder $builder */
+    /** @var Builder $builder */
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 

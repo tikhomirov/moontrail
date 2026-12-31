@@ -14,7 +14,7 @@ final readonly class DatabaseActivityAdapter implements ModelBackedActivityRecor
         private MoonTrailActivity $activity,
     ) {}
 
-    public function model(): \MoonShine\MoonTrail\Models\MoonTrailActivity
+    public function model(): MoonTrailActivity
     {
         return $this->activity;
     }

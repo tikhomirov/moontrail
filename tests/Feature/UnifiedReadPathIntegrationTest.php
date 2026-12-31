@@ -116,7 +116,7 @@ it('uses one query contract across resource controller page and filter options',
     expect(data_get($query, 'findCalls'))->toBe(2);
 
     $page = app(MoonTrailIndexPage::class);
-    $method = new \ReflectionMethod($page, 'renderKpiBlock');
+    $method = new ReflectionMethod($page, 'renderKpiBlock');
     $method->invoke($page);
 
     expect(data_get($query, 'statsCalls'))->toBe(1);

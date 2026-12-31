@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use MoonShine\MoonTrail\Installer\ResourcePatcher;
+use MoonShine\MoonTrail\Traits\WithMoonTrailTab;
 
 it('patches resource by adding trait import and usage', function (): void {
     $path = sys_get_temp_dir() . '/moontrail-resource-patcher-' . uniqid('', true) . '.php';
@@ -28,7 +29,7 @@ PHP
 
     $content = file_get_contents($path);
 
-    expect($content)->toContain('use MoonShine\\MoonTrail\\Traits\\WithMoonTrailTab;')
+    expect($content)->toContain('use ' . WithMoonTrailTab::class . ';')
         ->and($content)->toContain('use WithMoonTrailTab;');
 });
 

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Console\Commands;
 
 use Illuminate\Console\Command;
+use Livewire\Livewire;
+use MoonShine\Laravel\MoonShineAuth;
+use Spatie\Activitylog\Models\Activity;
 
 final class InstallMoonTrailCommand extends Command
 {
@@ -23,19 +26,19 @@ final class InstallMoonTrailCommand extends Command
             return self::FAILURE;
         }
 
-        if ($ui === 'moonshine' && ! class_exists(\MoonShine\Laravel\MoonShineAuth::class)) {
+        if ($ui === 'moonshine' && ! class_exists(MoonShineAuth::class)) {
             $this->error('Install moonshine/moonshine before choosing MoonShine UI.');
 
             return self::FAILURE;
         }
 
-        if ($ui === 'livewire' && ! class_exists(\Livewire\Livewire::class)) {
+        if ($ui === 'livewire' && ! class_exists(Livewire::class)) {
             $this->error('Install livewire/livewire before choosing Livewire UI.');
 
             return self::FAILURE;
         }
 
-        if ($logger === 'spatie' && ! class_exists(\Spatie\Activitylog\Models\Activity::class)) {
+        if ($logger === 'spatie' && ! class_exists(Activity::class)) {
             $this->error('Install spatie/laravel-activitylog before choosing Spatie logging.');
 
             return self::FAILURE;

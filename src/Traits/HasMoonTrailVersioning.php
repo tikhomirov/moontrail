@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Traits;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use MoonShine\MoonTrail\Models\ModelVersion;
@@ -12,7 +13,7 @@ use MoonShine\MoonTrail\MoonTrailObserver;
 /**
  * Provides versioning capabilities (versions relation, excluded fields, rollback flag).
  *
- * @mixin \Illuminate\Database\Eloquent\Model
+ * @mixin Model
  */
 trait HasMoonTrailVersioning
 {

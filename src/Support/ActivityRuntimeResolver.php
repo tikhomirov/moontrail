@@ -7,6 +7,7 @@ namespace MoonShine\MoonTrail\Support;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\MoonTrail\Models\MoonTrailActivity;
 use RuntimeException;
+use Spatie\Activitylog\ActivitylogServiceProvider;
 use Spatie\Activitylog\Models\Activity;
 
 use function in_array;
@@ -31,9 +32,9 @@ final class ActivityRuntimeResolver
     private function resolveDriver(string $configuredDriver, ?bool $spatieInstalled): string
     {
         return match ($configuredDriver) {
-            'auto' => $this->isSpatieInstalled($spatieInstalled) ? 'spatie' : 'database',
+            'auto'                                 => $this->isSpatieInstalled($spatieInstalled) ? 'spatie' : 'database',
             'spatie', 'database', 'none', 'custom' => $configuredDriver,
-            default => throw new RuntimeException('Unsupported moontrail.activity_logger: ' . $configuredDriver),
+            default                                => throw new RuntimeException('Unsupported moontrail.activity_logger: ' . $configuredDriver),
         };
     }
 
@@ -58,6 +59,6 @@ final class ActivityRuntimeResolver
             return $spatieInstalled;
         }
 
-        return class_exists(\Spatie\Activitylog\ActivitylogServiceProvider::class);
+        return class_exists(ActivitylogServiceProvider::class);
     }
 }

@@ -22,11 +22,11 @@ beforeEach(function (): void {
     config()->set('moontrail.ui_adapter', 'livewire');
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 
-    \Livewire\Livewire::component('moontrail-timeline', ActivityTimeline::class);
-    \Livewire\Livewire::component('moontrail-timeline-modal', ActivityTimelineModal::class);
-    \Livewire\Livewire::component('moontrail-diff-modal', ActivityDiffModal::class);
-    \Livewire\Livewire::component('moontrail-detail-modal', ActivityDetailModal::class);
-    \Livewire\Livewire::component('moontrail-index', ActivityIndex::class);
+    Livewire::component('moontrail-timeline', ActivityTimeline::class);
+    Livewire::component('moontrail-timeline-modal', ActivityTimelineModal::class);
+    Livewire::component('moontrail-diff-modal', ActivityDiffModal::class);
+    Livewire::component('moontrail-detail-modal', ActivityDetailModal::class);
+    Livewire::component('moontrail-index', ActivityIndex::class);
 });
 
 it('renders livewire activity index with kpi cards and table', function (): void {
