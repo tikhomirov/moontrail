@@ -191,3 +191,39 @@ it('accepts the precise oldest portable calendar cutoff and rejects one day beyo
     $this->artisan('moontrail:prune', ['--days' => $maximum, '--versions-only' => true])->assertSuccessful();
     expect(fn () => Artisan::call('moontrail:prune', ['--days' => $maximum + 1]))->toThrow(RuntimeException::class, '--days');
 });
+
+it('rejects invalid explicit model scope before pruning either owned table', function (mixed $input, bool $stringInput): void {
+    config()->set('moontrail.pruning.retention_days', 5);
+    $post = TestPost::query()->create(['name' => 'Aged record']);
+    $version = app(VersionManager::class)->createVersion($post, 'created');
+    ModelVersion::query()->whereKey($version->getKey())->update(['created_at' => now()->subDays(10)]);
+    $activity = Activity::query()->create([
+        'log_name' => 'default', 'description' => 'aged', 'subject_type' => $post->getMorphClass(),
+        'subject_id' => $post->getKey(), 'event' => 'created', 'properties' => [],
+        'created_at' => now()->subDays(10), 'updated_at' => now()->subDays(10),
+    ]);
+    $caught = null;
+    try {
+        if ($stringInput) {
+            Artisan::call('moontrail:prune '.$input);
+        } else {
+            Artisan::call('moontrail:prune', ['--model' => $input]);
+        }
+    } catch (RuntimeException $exception) {
+        $caught = $exception;
+    }
+    expect(ModelVersion::query()->whereKey($version->getKey())->exists())->toBeTrue()
+        ->and(Activity::query()->whereKey($activity->getKey())->exists())->toBeTrue()
+        ->and($caught)->toBeInstanceOf(RuntimeException::class)
+        ->and($caught?->getMessage())->toContain('--model');
+})->with([
+    'CLI missing' => ['--model', true],
+    'CLI empty' => ['--model=', true],
+    'array null' => [null, false],
+    'array empty' => ['', false],
+    'array whitespace' => [" \t", false],
+    'array NUL' => ["Article\0", false],
+    'array numeric' => [5, false],
+    'array boolean' => [true, false],
+    'array scope' => [['Article'], false],
+]);

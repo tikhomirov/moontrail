@@ -41,13 +41,12 @@ final class PruneMoonTrailCommand extends Command
     public function handle(): int
     {
         $days = $this->resolveDays();
-        $modelClass = $this->option('model');
+        $modelScope = $this->resolveModelScope();
         $versionsOnly = (bool) $this->option('versions-only');
         $activityOnly = (bool) $this->option('activity-only');
         $this->validateFlags($versionsOnly, $activityOnly);
 
         $cutoff = $this->resolveCutoff($days);
-        $modelScope = is_string($modelClass) ? $modelClass : null;
         $versionsDeleted = 0;
         $activitiesDeleted = 0;
 
@@ -160,6 +159,21 @@ final class PruneMoonTrailCommand extends Command
         if ($versionsOnly && $activityOnly) {
             throw new RuntimeException('moontrail:prune options --versions-only and --activity-only are mutually exclusive.');
         }
+    }
+
+    private function resolveModelScope(): ?string
+    {
+        if (! $this->input->hasParameterOption('--model')) {
+            return null;
+        }
+
+        $scope = $this->option('model');
+
+        if (! is_string($scope) || trim($scope) === '' || str_contains($scope, "\0")) {
+            throw new RuntimeException('moontrail:prune option --model must be a nonempty stored model type.');
+        }
+
+        return $scope;
     }
 
     private function resolveDays(): int

@@ -957,7 +957,7 @@ Pruning config:
 ],
 ```
 
-CLI `--days` overrides configured retention only when supplied with a positive decimal integer (for example `--days=30`). Missing values, fractions, scientific notation, malformed text, integer overflow and cutoffs outside the portable calendar range 1000–9999 fail before any records are pruned. Omitting the option uses the configured retention. Custom activity models use their Eloquent bulk deletion behavior, including host soft deletes and global scopes. Unfiltered custom age pruning requires a physical `created_at`; a scoped `--model` additionally requires an exact physical `subject_type` and otherwise skips custom activity pruning without widening the scope.
+CLI `--days` overrides configured retention only when supplied with a positive decimal integer (for example `--days=30`). Missing values, fractions, scientific notation, malformed text, integer overflow and cutoffs outside the portable calendar range 1000–9999 fail before any records are pruned. Omitting the option uses the configured retention. An explicitly supplied `--model` must be a nonempty stored morph type, not a missing or whitespace-only value; an invalid scope fails before any records are pruned. Omitting `--model` is intentionally unscoped. Custom activity models use their Eloquent bulk deletion behavior, including host soft deletes and global scopes. Unfiltered custom age pruning requires a physical `created_at`; a scoped `--model` additionally requires an exact physical `subject_type` and otherwise skips custom activity pruning without widening the scope.
 
 ---
 

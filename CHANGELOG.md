@@ -10,7 +10,7 @@
 
 ### Security and compatibility
 
-- Preserve host Eloquent custom activity retention (including soft deletes and unfiltered age pruning on custom physical schemas). Reject invalid explicit retention days before either owned or custom records can be pruned.
+- Preserve host Eloquent custom activity retention (including soft deletes and unfiltered age pruning on custom physical schemas). Reject invalid explicit retention days and model scope before either owned or custom records can be pruned.
 
 - Verify concrete eager version and inverse subject relationships; reject unprovable correlated SQL explicitly. Select the newest verified version before filtering, preserve host scopes, and age-prune known retired payloads without releasing durable identity or claims.
 
