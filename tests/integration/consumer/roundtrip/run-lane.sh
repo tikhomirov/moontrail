@@ -92,7 +92,7 @@ primary_net=$(db_net "$primary")
 if [ "$redis_mode" = yes ]; then start_redis; fi
 run_app "$work" "$primary_net" /fixtures/roundtrip/setup.sh "$driver" "$backend" "$redis_mode"
 [ -f "$work/roundtrip.passed" ]
-for evidence_file in fresh-roundtrip atomic-failure retention-restart; do [ -f "$work/$evidence_file.json" ]; cp "$work/$evidence_file.json" "$evidence/"; done
+for evidence_file in fresh-roundtrip atomic-failure retention-restart invalid-prune custom-prune; do [ -f "$work/$evidence_file.json" ]; cp "$work/$evidence_file.json" "$evidence/"; done
 if [ "$redis_mode" = yes ]; then
     [ -f "$work/redis-app.json" ]; cp "$work/redis-app.json" "$evidence/"
     phase=installed-real-cache-regression

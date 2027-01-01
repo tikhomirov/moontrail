@@ -113,7 +113,6 @@ it('uses pruning retention_days config when --days is omitted in custom mode', f
         ->and($query->modelClassCalls)->toBe(1);
 });
 
-
 it('respects host soft deletes and exact scoped custom retention', function (): void {
     config()->set('moontrail.activity_model', TestSoftDeletedCustomActivity::class);
     app(ActivityQueryContract::class)->activityModel = TestSoftDeletedCustomActivity::class;

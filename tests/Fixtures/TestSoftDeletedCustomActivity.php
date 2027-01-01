@@ -20,6 +20,6 @@ final class TestSoftDeletedCustomActivity extends Model
 
     protected static function booted(): void
     {
-        static::addGlobalScope('host-log', static fn (Builder $query) => $query->where('log_name', '<>', 'excluded'));
+        self::addGlobalScope('host-log', static fn (Builder $query) => $query->where('log_name', '<>', 'excluded'));
     }
 }

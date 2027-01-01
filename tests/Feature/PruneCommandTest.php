@@ -122,21 +122,21 @@ it('writes structured prune summary log', function (): void {
     );
 });
 
-
 it('rejects invalid explicit retention days before either owned table is changed', function (mixed $input, bool $stringInput): void {
     config()->set('moontrail.pruning.retention_days', 5);
     $post = TestPost::query()->create(['name' => 'Aged record']);
     $version = app(VersionManager::class)->createVersion($post, 'created');
     ModelVersion::query()->whereKey($version->getKey())->update(['created_at' => now()->subDays(10)]);
     $activity = Activity::query()->create([
-        'log_name' => 'default', 'description' => 'aged', 'subject_type' => $post->getMorphClass(),
+        'log_name'   => 'default', 'description' => 'aged', 'subject_type' => $post->getMorphClass(),
         'subject_id' => $post->getKey(), 'event' => 'created', 'properties' => [],
         'created_at' => now()->subDays(10), 'updated_at' => now()->subDays(10),
     ]);
     $caught = null;
+
     try {
         if ($stringInput) {
-            Artisan::call('moontrail:prune '.$input);
+            Artisan::call('moontrail:prune ' . $input);
         } else {
             Artisan::call('moontrail:prune', ['--days' => $input]);
         }
@@ -148,21 +148,21 @@ it('rejects invalid explicit retention days before either owned table is changed
         ->and($caught)->toBeInstanceOf(RuntimeException::class)
         ->and($caught?->getMessage())->toContain('--days');
 })->with([
-    'suffix' => ['--days=365d', true],
-    'CLI missing' => ['--days', true],
-    'CLI empty' => ['--days=', true],
+    'suffix'              => ['--days=365d', true],
+    'CLI missing'         => ['--days', true],
+    'CLI empty'           => ['--days=', true],
     'explicit array null' => [null, false],
-    'array empty' => ['', false],
-    'array float' => [5.5, false],
-    'fraction' => ['5.5', false],
-    'exponent' => ['1e1', false],
-    'boolean' => [true, false],
-    'overflow' => ['9999999999999999999999', false],
-    'integer max' => [(string) PHP_INT_MAX, false],
-    'whitespace' => [' 5', false],
-    'zero' => ['000', false],
-    'negative' => ['-5', false],
-    'calendar overflow' => ['999999', false],
+    'array empty'         => ['', false],
+    'array float'         => [5.5, false],
+    'fraction'            => ['5.5', false],
+    'exponent'            => ['1e1', false],
+    'boolean'             => [true, false],
+    'overflow'            => ['9999999999999999999999', false],
+    'integer max'         => [(string) PHP_INT_MAX, false],
+    'whitespace'          => [' 5', false],
+    'zero'                => ['000', false],
+    'negative'            => ['-5', false],
+    'calendar overflow'   => ['999999', false],
 ]);
 
 it('accepts explicit decimal integer days and rejects only invalid values', function (mixed $input, bool $stringInput): void {
@@ -170,17 +170,18 @@ it('accepts explicit decimal integer days and rejects only invalid values', func
     $post = TestPost::query()->create(['name' => 'Aged record']);
     $version = app(VersionManager::class)->createVersion($post, 'created');
     ModelVersion::query()->whereKey($version->getKey())->update(['created_at' => now()->subDays(10)]);
+
     if ($stringInput) {
-        $result = Artisan::call('moontrail:prune '.$input);
+        $result = Artisan::call('moontrail:prune ' . $input);
     } else {
         $result = Artisan::call('moontrail:prune', ['--days' => $input]);
     }
     expect($result)->toBe(0)->and(ModelVersion::query()->whereKey($version->getKey())->exists())->toBeFalse();
 })->with([
-    'CLI decimal' => ['--days=5', true],
-    'CLI leading zeros' => ['--days=005', true],
+    'CLI decimal'        => ['--days=5', true],
+    'CLI leading zeros'  => ['--days=005', true],
     'array numeric text' => ['5', false],
-    'array int' => [5, false],
+    'array int'          => [5, false],
 ]);
 
 it('accepts the precise oldest portable calendar cutoff and rejects one day beyond', function (): void {
@@ -198,14 +199,15 @@ it('rejects invalid explicit model scope before pruning either owned table', fun
     $version = app(VersionManager::class)->createVersion($post, 'created');
     ModelVersion::query()->whereKey($version->getKey())->update(['created_at' => now()->subDays(10)]);
     $activity = Activity::query()->create([
-        'log_name' => 'default', 'description' => 'aged', 'subject_type' => $post->getMorphClass(),
+        'log_name'   => 'default', 'description' => 'aged', 'subject_type' => $post->getMorphClass(),
         'subject_id' => $post->getKey(), 'event' => 'created', 'properties' => [],
         'created_at' => now()->subDays(10), 'updated_at' => now()->subDays(10),
     ]);
     $caught = null;
+
     try {
         if ($stringInput) {
-            Artisan::call('moontrail:prune '.$input);
+            Artisan::call('moontrail:prune ' . $input);
         } else {
             Artisan::call('moontrail:prune', ['--model' => $input]);
         }
@@ -217,13 +219,13 @@ it('rejects invalid explicit model scope before pruning either owned table', fun
         ->and($caught)->toBeInstanceOf(RuntimeException::class)
         ->and($caught?->getMessage())->toContain('--model');
 })->with([
-    'CLI missing' => ['--model', true],
-    'CLI empty' => ['--model=', true],
-    'array null' => [null, false],
-    'array empty' => ['', false],
+    'CLI missing'      => ['--model', true],
+    'CLI empty'        => ['--model=', true],
+    'array null'       => [null, false],
+    'array empty'      => ['', false],
     'array whitespace' => [" \t", false],
-    'array NUL' => ["Article\0", false],
-    'array numeric' => [5, false],
-    'array boolean' => [true, false],
-    'array scope' => [['Article'], false],
+    'array NUL'        => ["Article\0", false],
+    'array numeric'    => [5, false],
+    'array boolean'    => [true, false],
+    'array scope'      => [['Article'], false],
 ]);

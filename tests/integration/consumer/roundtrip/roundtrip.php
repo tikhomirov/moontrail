@@ -9,6 +9,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -153,6 +154,32 @@ if ($mode === 'seed') {
 }
 login();
 $subject = UpgradeSubject::query()->findOrFail(1);
+
+if ($mode === 'invalid-prune') {
+    config(['moontrail.pruning.retention_days' => 5]);
+    $before = state($subject, $table);
+    requireRoundtrip(ModelVersion::query()->where('created_at', '<', now()->subDays(5))->exists()
+        && DB::table($table)->where('created_at', '<', now()->subDays(5))->exists(), 'Invalid-input proof needs aged records in both stores.');
+    $invalidOptions = ['--days=365d', '--days', '--days=', '--days=5.5', '--days=1e1', '--days=9999999999999999999999', '--days=999999', '--model', '--model=', '--model=" "'];
+
+    foreach ($invalidOptions as $option) {
+        try {
+            Artisan::call('moontrail:prune ' . $option);
+
+            throw new LogicException('Invalid retention option unexpectedly completed.');
+        } catch (RuntimeException $exception) {
+            requireRoundtrip(str_contains($exception->getMessage(), str_starts_with($option, '--days') ? '--days' : '--model'), 'Unexpected retention rejection.');
+        }
+        requireRoundtrip(state($subject, $table) === $before, 'Invalid retention option mutated existing owned state.');
+    }
+    $clock = now();
+    $maximum = $clock->copy()->setDate(1000, 1, 1)->startOfDay()->diff($clock->copy()->startOfDay())->days;
+    requireRoundtrip(is_int($maximum) && Artisan::call('moontrail:prune', ['--days' => $maximum]) === 0
+        && state($subject, $table) === $before, 'Oldest portable valid cutoff failed or changed current rows.');
+    proof('invalid-prune', ['invalid_cases' => count($invalidOptions), 'owned_unchanged' => true, 'portable_cutoff_accepted' => true]);
+    echo "PASS actual invalid CLI retention options rejected before either owned store changed\n";
+    exit;
+}
 
 if ($mode === 'atomic-failure') {
     $before = state($subject, $table);

@@ -18,6 +18,8 @@ php /fixtures/roundtrip/roundtrip.php seed "$driver" "$backend"
 [ -f /work/fresh-roundtrip.json ]
 php /fixtures/roundtrip/roundtrip.php atomic-failure "$driver" "$backend"
 [ -f /work/atomic-failure.json ]
+php /fixtures/roundtrip/roundtrip.php invalid-prune "$driver" "$backend"
+[ -f /work/invalid-prune.json ]
 php artisan moontrail:prune --activity-only --days=90 --no-interaction
 php artisan moontrail:prune --versions-only --days=90 --no-interaction
 php artisan config:cache --no-interaction
@@ -33,5 +35,7 @@ if [ "$redis_mode" = yes ]; then
     php /fixtures/roundtrip/roundtrip.php redis-app "$driver" "$backend"
     [ -f /work/redis-app.json ]
 fi
+php /fixtures/roundtrip/custom-prune.php "$driver" "$backend"
+[ -f /work/custom-prune.json ]
 php /fixtures/verify-dist.php
 printf PASS > /work/roundtrip.passed

@@ -19,7 +19,7 @@ EXTRA = {
     'compatibility': {'http-uncached.json','http-cached.json','http-native.json','http-none.json','negative-proof.json'},
     'browser': {'active.json','cached.json','chrome-version.txt','node-version.txt','package-lock.json','browser-failure.json'},
     'upgrade': {'backup-sha256.txt','before-prune-manifest.json','candidate-dist-manifest.json','candidate.lock','changed-interrupt.json','db-image.txt','first-new.json','interrupt.json','interrupted-state.json','latest-manifest.json','latest-restore.json','latest-state.json','new-audit.json','normal-first-new.json','normal-old-proof.json','normal-upgrade.json','old-audit.json','old-dist-manifest.json','old-restore.json','old-state.json','old.lock','php-image.txt','stale-manifest.json','stale-restore.json','stale-state.json','upgrade.json'},
-    'roundtrip': {'atomic-failure.json','cache-probe.passed','db-image.txt','fresh-roundtrip.json','ledger-probe.passed','php-image.txt','redis-app.json','redis-image.txt','retention-restart.json'},
+    'roundtrip': {'custom-prune.json','invalid-prune.json','atomic-failure.json','cache-probe.passed','db-image.txt','fresh-roundtrip.json','ledger-probe.passed','php-image.txt','redis-app.json','redis-image.txt','retention-restart.json'},
 }
 MAX_EVIDENCE = 4 * 1024 * 1024
 FORBIDDEN = re.compile(rb'Q1[CE]_(?:PRIVATE_|DENIED_|LEGACY_)|Q1D_SYNTHETIC_|APP_KEY=|synthetic-only-password|synthetic-probe-password|synthetic-root-password')
@@ -289,6 +289,8 @@ def aggregate(suite,path,pins):
             require(lock_identity(lane/'consumer.lock',current)==runtime['lock_sha256'],'Consumer final lock mismatch')
             if suite=='roundtrip':
                 require(read(lane/'fresh-roundtrip.json')['protected_unchanged'] and read(lane/'atomic-failure.json')['save_veto_unchanged'] and read(lane/'retention-restart.json')['retired_claim'],'Roundtrip proof missing')
+                require(read(lane/'invalid-prune.json')=={'invalid_cases':10,'owned_unchanged':True,'portable_cutoff_accepted':True},'Actual invalid prune proof missing')
+                require(read(lane/'custom-prune.json')=={'soft_deleted':True,'exact_scope_preserved':True,'repeated_unchanged':True,'unscoped_alternate_pruned':True,'owned_unchanged':True},'Actual custom prune proof missing')
                 if row['redis']:
                     require((lane/'cache-probe.passed').read_text()=='PASS' and read(lane/'redis-app.json')['computations']==1 and read(lane/'redis-app.json')['redis']==LOCK['redis']['version'] and read(lane/'redis-app.json')['phpredis']==LOCK['redis']['php_extension'] and (lane/'redis-image.txt').read_text().strip()==images['redis']['id'],'Redis proof/runtime image missing')
                 elif row['backend']=='spatie':

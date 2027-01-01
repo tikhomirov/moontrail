@@ -112,6 +112,11 @@ final class PruneMoonTrailCommand extends Command
             // Custom activity storage is host-owned, not package provenance.
             do {
                 $deleted = (clone $query)->limit(1000)->delete();
+
+                if (! is_int($deleted) || $deleted < 0) {
+                    throw new RuntimeException('Custom activity retention did not report an affected row count.');
+                }
+
                 $count += $deleted;
             } while ($deleted > 0);
         }
@@ -169,7 +174,7 @@ final class PruneMoonTrailCommand extends Command
 
         $scope = $this->option('model');
 
-        if (! is_string($scope) || trim($scope) === '' || str_contains($scope, "\0")) {
+        if (! is_string($scope) || mb_trim($scope) === '' || str_contains($scope, "\0")) {
             throw new RuntimeException('moontrail:prune option --model must be a nonempty stored model type.');
         }
 
@@ -183,16 +188,17 @@ final class PruneMoonTrailCommand extends Command
         }
 
         $rawDays = $this->option('days');
+
         if (is_int($rawDays) && $rawDays > 0) {
             return $rawDays;
         }
 
         if (is_string($rawDays) && ctype_digit($rawDays)) {
-            $digits = ltrim($rawDays, '0');
+            $digits = mb_ltrim($rawDays, '0');
             $maximum = (string) PHP_INT_MAX;
 
-            if ($digits !== '' && (strlen($digits) < strlen($maximum)
-                || (strlen($digits) === strlen($maximum) && strcmp($digits, $maximum) <= 0))) {
+            if ($digits !== '' && (mb_strlen($digits) < mb_strlen($maximum)
+                || (mb_strlen($digits) === mb_strlen($maximum) && strcmp($digits, $maximum) <= 0))) {
                 return (int) $digits;
             }
         }
