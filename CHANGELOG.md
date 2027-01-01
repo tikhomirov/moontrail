@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 — Unreleased
+## 1.4.0 — 2027-01-01
 
 - Cancel a rollback when an Eloquent listener vetoes saving the restored model.
 - Add Laravel Boost guidelines and an integration skill for existing applications.
@@ -19,7 +19,7 @@
 - Durable monotonic version ledger, exact mixed decimal/UUID/ULID identity and legacy quarantine; additive migrations, immutable owned activity provenance, permanent retired correlation receipts and backup manifest/epoch recovery.
 - Transaction-bound rollback and confirmation, one-time encrypted five-minute token, locked reauthorization, safe validation and post-commit notifications. External storage and custom raw APIs remain trusted.
 - Explicit Laravel/Brick Math runtime dependencies, headless default, supported MoonShine 4.18.2–4.x / 5.x (PHP 8.4+ for 5.x), safe stock Spatie preparation and observer lifecycle; protected raw-query cache fencing and PostgreSQL query guard.
-- Portable pinned CI and installed ZIP acceptance across measured Laravel/PHP/UI/database combinations; real 1.3.2 upgrade/recovery, browser and Redis lanes. Laravel 11 legacy/EOL only; unsafe historical MoonShine excluded. Final release acceptance and hosted CI not claimed.
+- Portable pinned CI and installed ZIP acceptance across measured Laravel/PHP/UI/database combinations; real 1.3.2 upgrade/recovery, browser and Redis lanes. Laravel 11 legacy/EOL only; unsafe historical MoonShine excluded. [PR #5](https://github.com/tikhomirov/moontrail/pull/5) passed independent Astra High review and [hosted CI (24/24 jobs)](https://github.com/tikhomirov/moontrail/actions/runs/53064101426): 69 successful installed scenarios, 3 security exclusions and 1 upstream incompatibility. No production deployment is claimed.
 - Updated [upgrade and recovery instructions](docs/upgrade.md), [record boundary](docs/security-record-boundary.md) and English/Russian reference guides.
 
 ## 1.3.2 - 2026-12-18
