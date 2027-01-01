@@ -127,7 +127,7 @@
                                         {{ __('moontrail::ui.field_causer') }}
                                     </h4>
                                     <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                                        {{ $causType ? class_basename($causType) : __('moontrail::ui.system') }}
+                                        —
                                         @if($causId)
                                             <span class="font-mono text-xs text-slate-500 dark:text-slate-400">#{{ $causId }}</span>
                                         @endif

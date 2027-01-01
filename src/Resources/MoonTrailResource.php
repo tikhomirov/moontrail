@@ -21,11 +21,13 @@ use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
 use MoonShine\MoonTrail\Pages\MoonTrailDetailPage;
 use MoonShine\MoonTrail\Pages\MoonTrailIndexPage;
+use MoonShine\MoonTrail\Support\ActivityAuthorizationResolver;
 use MoonShine\MoonTrail\Support\ActivityDetailPresenter;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
-use MoonShine\MoonTrail\Support\ActivityLogQuery;
 use MoonShine\MoonTrail\Support\ActivityModelResolver;
-use MoonShine\MoonTrail\Support\ActivityRecordFactory;
+use MoonShine\MoonTrail\Support\ActivityScopeResolver;
+use MoonShine\MoonTrail\Support\RecordAuthorizationResolver;
+use MoonShine\MoonTrail\Support\SafeAuditLabels;
 use MoonShine\Support\Enums\Ability;
 use MoonShine\UI\Fields\Date;
 use MoonShine\UI\Fields\ID;
@@ -51,11 +53,10 @@ final class MoonTrailResource extends ModelResource
         CoreContract $core,
         private readonly Request $request,
         private readonly ActivityDetailPresenter $presenter,
-        private readonly ActivityRecordFactory $recordFactory,
         private readonly ActivityModelResolver $activityModelResolver,
         private readonly ActivityQueryContract $activityQuery,
     ) {
-        $this->model = $this->activityModelResolver->resolveModelClass();
+        $this->model = $this->activityModelResolver->configuredModelClass();
 
         parent::__construct($core);
     }
@@ -70,17 +71,33 @@ final class MoonTrailResource extends ModelResource
      */
     public function getItems(): iterable|Collection|LazyCollection|CursorPaginator|Paginator
     {
-        $filters = ActivityLogFilterData::fromRequestStrict($this->request)->toArray();
+        $this->denyRelationshipRequest();
 
-        return $this->activityQuery->paginate($filters);
+        return app(ActivityScopeResolver::class)->read()->paginate(
+            ActivityLogFilterData::fromRequestStrict($this->request),
+            $this->request->integer('page', 1),
+        );
     }
 
     public function findItem(bool $orFail = false): ?DataWrapperContract
     {
-        $record = $this->activityQuery->find((string) $this->getItemID());
+        $this->denyRelationshipRequest();
+
+        $record = app(ActivityAuthorizationResolver::class)->find($this->activityQuery, (string) $this->getItemID());
 
         if ($record instanceof ModelBackedActivityRecordContract) {
-            return $this->getCaster()->cast($record->model());
+            $source = $record->model();
+            $safe = $source->newInstance([], true);
+            $attributes = $source->getAttributes();
+            $columns = [$source->getKeyName(), 'subject_type', 'subject_id', 'created_at'];
+            $safe->setRawAttributes(array_intersect_key($attributes, array_flip($columns)) + [
+                'event'       => SafeAuditLabels::event($record->getEvent()),
+                'log_name'    => SafeAuditLabels::log($attributes['log_name'] ?? null),
+                'description' => SafeAuditLabels::eventLabel($record->getEvent()),
+            ], true);
+            $safe->setAppends([])->setRelations([]);
+
+            return $this->getCaster()->cast($safe);
         }
 
         if ($record instanceof ActivityRecordContract) {
@@ -98,6 +115,33 @@ final class MoonTrailResource extends ModelResource
         }
 
         return null;
+    }
+
+    /** Never reuse MoonShine's cached/custom/relationship query features for audit data. */
+    /** @return EloquentBuilder<Model> */
+    public function newQuery(): mixed
+    {
+        $this->denyRelationshipRequest();
+
+        $builder = app(ActivityScopeResolver::class)->read()->builder(ActivityLogFilterData::fromRequestStrict($this->request));
+
+        if ($builder === null) {
+            abort(404);
+        }
+
+        // The authorized projection is a derived table. Framework appenders (sorting,
+        // select, search or even OR conditions) cannot widen it or recover raw JSON.
+        $model = $builder->getModel();
+
+        return $model->newQueryWithoutScopes()->withoutEagerLoads()
+            ->fromSub($builder->toBase(), $model->getTable())
+            ->latest($model->getKeyName());
+    }
+
+    /** @return EloquentBuilder<Model> */
+    public function getQuery(): mixed
+    {
+        return $this->newQuery();
     }
 
     /**
@@ -157,27 +201,13 @@ final class MoonTrailResource extends ModelResource
                 formatted: static fn (Model $activity): string => view('moontrail-moonshine::components.entity-link', [
                     'morphType' => data_get($activity, 'subject_type'),
                     'morphId'   => data_get($activity, 'subject_id'),
-                    'model'     => data_get($activity, 'subject'),
+                    'model'     => null,
                 ])->render(),
             ),
 
-            Preview::make(
-                (string) __('moontrail::ui.field_causer'),
-                'causer_type',
-                formatted: static fn (Model $activity): string => view('moontrail-moonshine::components.entity-link', [
-                    'morphType' => data_get($activity, 'causer_type'),
-                    'morphId'   => data_get($activity, 'causer_id'),
-                    'model'     => data_get($activity, 'causer'),
-                ])->render(),
-            ),
+            Preview::make((string) __('moontrail::ui.field_causer'), 'causer_type', formatted: static fn (): string => '—'),
 
-            Text::make(
-                (string) __('moontrail::ui.field_description'),
-                'description',
-                formatted: fn (Model $activity): string => $this->presenter->formatDescription(
-                    $this->recordFactory->fromModel($activity),
-                ),
-            ),
+            Text::make((string) __('moontrail::ui.field_description'), 'description', formatted: static fn (Model $activity): string => SafeAuditLabels::eventLabel($activity->getAttribute('event'))),
 
             Date::make(
                 (string) __('moontrail::ui.field_date'),
@@ -222,51 +252,83 @@ final class MoonTrailResource extends ModelResource
         ];
     }
 
+    /** @return EloquentBuilder<Model> */
     protected function modifyQueryBuilder(BuilderContract $builder): BuilderContract
     {
-        $builder = parent::modifyQueryBuilder($builder);
-        $builder->with(['subject', 'causer'])->latest('id');
-
-        // MoonShine 5 may hand over a relation instead of an Eloquent builder.
-        // The activity filters only apply to the plain activity log query.
         if (! $builder instanceof EloquentBuilder) {
-            return $builder;
+            abort(404);
         }
 
-        return (new ActivityLogQuery)->apply(
-            $builder,
-            ActivityLogFilterData::fromRequestStrict($this->request),
-        );
+        return $this->newQuery();
+    }
+
+    protected function modifyItemQueryBuilder(BuilderContract $builder): BuilderContract
+    {
+        // Direct record reads must pass findItem(), never a framework raw model lookup.
+        abort(404);
     }
 
     protected function search(): array
     {
-        // Search is handled by ActivityQueryContract::paginate().
+        // Search is handled only by the authorized query projection.
         return [];
+    }
+
+    private function denyRelationshipRequest(): void
+    {
+        // The audit resource has no writable or parent relationship endpoint.
+        if ($this->request->has('_parentId')) {
+            abort(404);
+        }
     }
 
     // -------------------------------------------------------------------------
     // Detail section renderers (delegate to ActivityDetailPresenter + Blade)
     // -------------------------------------------------------------------------
 
+    private function authorizedDetailModel(Model $activity): Model
+    {
+        app(RecordAuthorizationResolver::class)->assertConnection($activity);
+        $key = $activity->getKey();
+
+        if (! is_string($key) && ! is_int($key)) {
+            abort(404);
+        }
+
+        $record = app(ActivityAuthorizationResolver::class)->find($this->activityQuery, $key);
+
+        $subjectKey = $activity->getAttribute('subject_id');
+        $recordKey = $record?->getSubjectId();
+
+        if (! $record instanceof ModelBackedActivityRecordContract
+            || $record->getSubjectType() !== $activity->getAttribute('subject_type')
+            || (! is_string($subjectKey) && ! is_int($subjectKey))
+            || (! is_string($recordKey) && ! is_int($recordKey))
+            || (string) $recordKey !== (string) $subjectKey) {
+            abort(404);
+        }
+
+        return $record->model();
+    }
+
     private function renderGeneralSection(Model $activity): string
     {
-        return view('moontrail-moonshine::pages.detail-general', $this->presenter->generalData($activity))->render();
+        return view('moontrail-moonshine::pages.detail-general', $this->presenter->generalData($this->authorizedDetailModel($activity)))->render();
     }
 
     private function renderRelationsSection(Model $activity): string
     {
-        return view('moontrail-moonshine::pages.detail-relations', $this->presenter->relationsData($activity))->render();
+        return view('moontrail-moonshine::pages.detail-relations', $this->presenter->relationsData($this->authorizedDetailModel($activity)))->render();
     }
 
     private function renderChangesSection(Model $activity): string
     {
-        return view('moontrail-moonshine::pages.detail-changes', $this->presenter->changesData($activity))->render();
+        return view('moontrail-moonshine::pages.detail-changes', $this->presenter->changesData($this->authorizedDetailModel($activity)))->render();
     }
 
     private function renderHistorySection(Model $activity): string
     {
-        $data = $this->presenter->historyData($activity);
+        $data = $this->presenter->historyData($this->authorizedDetailModel($activity));
 
         if ($data === []) {
             return '';

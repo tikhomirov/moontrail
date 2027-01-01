@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Versioning;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
 use Throwable;
@@ -30,15 +31,21 @@ final class RollbackConflictClassifier
         $reason = self::detectReason($e);
 
         return new RollbackConflictException(
-            message: $e->getMessage(),
-            code: $e->getCode() === 0 ? 0 : (int) $e->getCode(),
-            previous: $e,
+            message: 'Rollback could not be completed safely.',
             reason: $reason,
         );
     }
 
     private static function detectReason(Throwable $e): string
     {
+        if ($e instanceof RollbackConflictException && in_array($e->reason, ['db_constraint', 'model_missing', 'unknown'], true)) {
+            return $e->reason;
+        }
+
+        if ($e instanceof ModelNotFoundException) {
+            return 'model_missing';
+        }
+
         if (! $e instanceof QueryException) {
             return 'unknown';
         }

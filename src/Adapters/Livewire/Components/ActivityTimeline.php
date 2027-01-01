@@ -6,16 +6,22 @@ namespace MoonShine\MoonTrail\Adapters\Livewire\Components;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use MoonShine\MoonTrail\Contracts\ConfirmedRollbackContract;
 use MoonShine\MoonTrail\Contracts\VersionManagerContract;
+use MoonShine\MoonTrail\Exceptions\ModelVersionNotFoundException;
+use MoonShine\MoonTrail\Exceptions\NoChangesToRollbackException;
+use MoonShine\MoonTrail\Exceptions\RollbackCancelledException;
 use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use MoonShine\MoonTrail\Support\MoonTrailAuthResolver;
+use MoonShine\MoonTrail\Provenance\ActivityProvenance;
+use MoonShine\MoonTrail\Support\RecordAuthorizationResolver;
+use MoonShine\MoonTrail\Support\VersionViewMetadata;
 use MoonShine\MoonTrail\Versioning\RollbackAuthorizationResolver;
-use MoonShine\MoonTrail\Versioning\RollbackService;
+use Throwable;
 
 final class ActivityTimeline extends Component
 {
@@ -26,20 +32,23 @@ final class ActivityTimeline extends Component
     public int|string $modelId;
 
     #[Locked]
+    public ?string $modelConnection = null;
+
+    #[Locked]
     public ?int $selectedVersionId = null;
 
     #[Locked]
-    public ?int $expectedVersion = null;
-
-    #[Locked]
-    public ?string $expectedUpdatedAt = null;
+    public ?string $confirmation = null;
 
     public bool $confirmingRollback = false;
 
     public function mount(mixed $model = null, ?string $modelClass = null, int|string|null $modelId = null): void
     {
+        $authorization = app(RecordAuthorizationResolver::class);
+
         if ($model instanceof Model) {
-            $this->modelClass = $model::class;
+            $authorization->authorizeModel($model);
+            $this->modelClass = $model->getMorphClass();
             $key = $model->getKey();
             $this->modelId = is_int($key) || is_string($key) ? $key : throw new AuthorizationException('Invalid model key.');
         } elseif ($modelClass !== null && $modelId !== null) {
@@ -49,66 +58,86 @@ final class ActivityTimeline extends Component
             throw new AuthorizationException('Model or modelClass + modelId required.');
         }
 
-        $this->authorizeModel($this->model());
+        $subject = $authorization->subject($this->modelClass, $this->modelId);
+        $this->modelConnection = $subject->getConnection()->getName();
     }
 
     public function boot(): void
     {
-        if (isset($this->modelClass, $this->modelId)) {
+        if (isset($this->modelClass, $this->modelId, $this->modelConnection)) {
             $this->authorizeModel($this->model());
         }
     }
 
     public function selectVersion(int $id): void
     {
+        app(RecordAuthorizationResolver::class)->assertVersionHistoryAvailable();
         $model = $this->model();
         $this->authorizeModel($model);
         app(RollbackAuthorizationResolver::class)->authorize($model);
         $version = $this->version($model, $id);
 
+        $this->confirmation = null;
+        $this->confirmingRollback = false;
         $this->selectedVersionId = $version->id;
-        $latest = ModelVersion::query()
-            ->where('versionable_type', $model->getMorphClass())
-            ->where('versionable_id', $model->getKey())
-            ->max('version');
-        $this->expectedVersion = is_numeric($latest) ? (int) $latest : 0;
-        $rawUpdatedAt = $model->getRawOriginal('updated_at');
-        $this->expectedUpdatedAt = is_string($rawUpdatedAt) ? $rawUpdatedAt : null;
+
     }
 
     public function promptRollback(): void
     {
-        $this->confirmingRollback = true;
+        app(RecordAuthorizationResolver::class)->assertVersionHistoryAvailable();
+        $model = $this->model();
+
+        if ($this->selectedVersionId === null) {
+            throw new AuthorizationException('Select a version before rollback.');
+        }
+        $this->confirmation = null;
+        $this->confirmingRollback = false;
+
+        try {
+            $this->confirmation = app(ConfirmedRollbackContract::class)->issue($this->selectedVersionId, $model);
+            $this->confirmingRollback = true;
+        } catch (AuthorizationException $e) {
+            throw $e;
+        } catch (Throwable) {
+            $this->addError('rollback', __('moontrail::ui.rollback_error_conflict'));
+        }
     }
 
     public function cancelRollback(): void
     {
+        $this->confirmation = null;
         $this->confirmingRollback = false;
     }
 
-    public function rollback(RollbackService $service, RollbackAuthorizationResolver $authorization): void
+    public function rollback(ConfirmedRollbackContract $service, RollbackAuthorizationResolver $authorization): void
     {
+        app(RecordAuthorizationResolver::class)->assertVersionHistoryAvailable();
         $model = $this->model();
         $this->authorizeModel($model);
         $authorization->authorize($model);
 
-        if ($this->selectedVersionId === null || $this->expectedVersion === null) {
+        if ($this->selectedVersionId === null || $this->confirmation === null || ! $this->confirmingRollback) {
             throw new AuthorizationException('Select a version before rollback.');
         }
 
-        $version = $this->version($model, $this->selectedVersionId);
+        $confirmation = $this->confirmation;
+        $this->confirmation = null;
 
-        if ($this->expectedUpdatedAt !== $model->getRawOriginal('updated_at')) {
-            $this->addError('rollback', __('moontrail::ui.rollback_modified_refresh'));
+        try {
+            $service->confirm($this->selectedVersionId, $confirmation, $model);
+        } catch (RollbackConflictException) {
+            $this->addError('rollback', __('moontrail::ui.rollback_error_conflict'));
             $this->confirmingRollback = false;
 
             return;
-        }
+        } catch (ValidationException|NoChangesToRollbackException|RollbackCancelledException|ModelVersionNotFoundException) {
+            $this->addError('rollback', __('moontrail::ui.rollback_error_validation'));
+            $this->confirmingRollback = false;
 
-        try {
-            $service->rollback($model, $version->version, expectedCurrentVersion: $this->expectedVersion);
-        } catch (RollbackConflictException $exception) {
-            $this->addError('rollback', $exception->getMessage());
+            return;
+        } catch (Throwable) {
+            $this->addError('rollback', __('moontrail::ui.rollback_error_unexpected'));
             $this->confirmingRollback = false;
 
             return;
@@ -116,21 +145,32 @@ final class ActivityTimeline extends Component
 
         $this->confirmingRollback = false;
         $this->selectedVersionId = null;
-        $this->expectedVersion = null;
-        $this->expectedUpdatedAt = null;
         $this->dispatch('moontrail-rolled-back', modelClass: $this->modelClass, modelId: $this->modelId);
     }
 
     public function clearSelection(): void
     {
+        $this->confirmation = null;
         $this->selectedVersionId = null;
-        $this->expectedVersion = null;
-        $this->expectedUpdatedAt = null;
         $this->confirmingRollback = false;
     }
 
     public function render(): View
     {
+        if (! app(RecordAuthorizationResolver::class)->versionHistoryAvailable()) {
+            $this->clearSelection();
+            $this->resetErrorBag('rollback');
+
+            return view('moontrail::livewire.activity-timeline', [
+                'historyAvailable' => false,
+                'model'            => null,
+                'selectedVersion'  => null,
+                'versions'         => collect(),
+                'canRollback'      => false,
+                'changes'          => [],
+            ]);
+        }
+
         $model = $this->model();
         $this->authorizeModel($model);
 
@@ -139,16 +179,15 @@ final class ActivityTimeline extends Component
             : null;
 
         return view('moontrail::livewire.activity-timeline', [
-            'model'           => $model,
-            'selectedVersion' => $selectedVersion,
-            'versions'        => ModelVersion::query()
-                ->with('author')
-                ->where('versionable_type', $model->getMorphClass())
-                ->where('versionable_id', $model->getKey())
+            'historyAvailable' => true,
+            'model'            => null,
+            'selectedVersion'  => $selectedVersion instanceof ModelVersion ? VersionViewMetadata::from($selectedVersion) : null,
+            'versions'         => app(RecordAuthorizationResolver::class)->versions($model)
                 ->orderByDesc('version')
                 ->limit(30)
-                ->get(),
-            'canRollback' => app(RollbackAuthorizationResolver::class)->canRollback($model),
+                ->get(VersionViewMetadata::COLUMNS)
+                ->map(VersionViewMetadata::from(...)),
+            'canRollback' => app(RollbackAuthorizationResolver::class)->canRollback($model) && (! $selectedVersion instanceof ModelVersion || (new ActivityProvenance)->canRollback($selectedVersion, $model)),
             'changes'     => $selectedVersion instanceof ModelVersion
                 ? app(VersionManagerContract::class)->diffWithCurrent($selectedVersion, $model)
                 : [],
@@ -157,28 +196,20 @@ final class ActivityTimeline extends Component
 
     private function model(): Model
     {
-        if (! is_a($this->modelClass, Model::class, true)) {
-            throw new AuthorizationException('Unknown model.');
+        if ($this->modelConnection !== config('moontrail.authorization.isolated_connection')) {
+            throw new AuthorizationException('Viewing this record is denied.');
         }
 
-        return $this->modelClass::query()->findOrFail($this->modelId);
+        return app(RecordAuthorizationResolver::class)->subject($this->modelClass, $this->modelId);
     }
 
     private function version(Model $model, int $id): ModelVersion
     {
-        return ModelVersion::query()
-            ->with('author')
-            ->where('versionable_type', $model->getMorphClass())
-            ->where('versionable_id', $model->getKey())
-            ->findOrFail($id);
+        return app(RecordAuthorizationResolver::class)->version($id, $model);
     }
 
     private function authorizeModel(Model $model): void
     {
-        $user = app(MoonTrailAuthResolver::class)->resolveUser();
-
-        if ($user === null || ! Gate::forUser($user)->allows('view', $model)) {
-            throw new AuthorizationException('Viewing this history is denied.');
-        }
+        app(RecordAuthorizationResolver::class)->authorizeModel($model);
     }
 }

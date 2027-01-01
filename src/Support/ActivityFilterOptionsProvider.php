@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace MoonShine\MoonTrail\Support;
 
 use Illuminate\Database\Eloquent\Model;
+use MoonShine\MoonTrail\Activity\DatabaseActivityQuery;
+use MoonShine\MoonTrail\Activity\SpatieActivityQuery;
 use MoonShine\MoonTrail\Contracts\ActivityFilterOptionsContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use RuntimeException;
@@ -65,14 +67,15 @@ final readonly class ActivityFilterOptionsProvider implements ActivityFilterOpti
             return [];
         }
 
-        if (! $this->isCacheEnabled()) {
+        if (! $this->isCacheEnabled() || ! ($this->query instanceof DatabaseActivityQuery || $this->query instanceof SpatieActivityQuery)) {
             /** @var non-empty-string $column */
             return $this->normalizeValues($this->query->distinctValues($column, $this->logName));
         }
 
         /** @var non-empty-string $column */
-        $values = FlexibleCache::rememberWithLock(
-            $this->cacheKey($column),
+        $class = $this->query->modelClass();
+        $values = ActivityCacheScope::remember(
+            static fn (): Model => new $class, $this->query::class, 'distinct', ['column' => $column, 'log' => $this->logName],
             $this->cacheTtlSeconds(),
             MoonTrailConfig::filterCacheStaleTtl(),
             fn (): array => $this->normalizeValues($this->query->distinctValues($column, $this->logName)),
@@ -114,18 +117,5 @@ final readonly class ActivityFilterOptionsProvider implements ActivityFilterOpti
     private function cacheTtlSeconds(): int
     {
         return MoonTrailConfig::filterCacheTtl();
-    }
-
-    private function cacheKey(string $column): string
-    {
-        $driver = MoonTrailConfig::activityDriver();
-
-        return sprintf(
-            'moontrail.filter_options.%s.%s.%s.%s',
-            $driver,
-            md5($this->query->modelClass()),
-            $column,
-            $this->logName ?? 'all',
-        );
     }
 }

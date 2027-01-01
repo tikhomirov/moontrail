@@ -19,6 +19,7 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
+    $this->allowDiscoveryFixtures();
     config()->set('moontrail.ui_adapter', 'livewire');
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 
@@ -47,8 +48,8 @@ it('renders livewire activity index with kpi cards and table', function (): void
     Livewire::actingAs($admin)
         ->test(ActivityIndex::class)
         ->assertStatus(200)
-        ->assertSee('Post A')
-        ->assertSee('Created Post A')
+        ->assertSee('TestPost #' . $post->getKey())
+        ->assertDontSee('Created Post A')
         ->assertSee('Diff');
 });
 
@@ -77,12 +78,12 @@ it('can filter activities by search and event in activity index', function (): v
 
     Livewire::actingAs($admin)
         ->test(ActivityIndex::class)
-        ->set('search', 'Alpha')
-        ->assertSee('Alpha record')
+        ->set('search', (string) $post1->getKey())
+        ->assertSee('TestPost #' . $post1->getKey())
         ->assertDontSee('Beta record')
         ->set('search', '')
         ->set('event', 'deleted')
-        ->assertSee('Beta record')
+        ->assertSee('TestPost #' . $post2->getKey())
         ->assertDontSee('Alpha record');
 });
 
@@ -155,7 +156,8 @@ it('opens timeline modal and renders history', function (): void {
         ->assertSet('isOpen', false)
         ->dispatch('open-moontrail-timeline', modelClass: $post->getMorphClass(), modelId: $post->getKey(), title: 'Test History')
         ->assertSet('isOpen', true)
-        ->assertSee('Test History')
+        ->assertSee('TestPost #' . $post->getKey())
+        ->assertDontSee('Test History')
         ->call('close')
         ->assertSet('isOpen', false);
 });
@@ -173,6 +175,7 @@ it('prompts rollback and cancels in activity timeline', function (): void {
         ->where('version', 1)
         ->firstOrFail();
 
+    $this->withSession([]);
     Livewire::actingAs($admin)
         ->test(ActivityTimeline::class, ['model' => $post])
         ->assertSee((string) __('moontrail::ui.current'))
@@ -188,6 +191,7 @@ it('prompts rollback and cancels in activity timeline', function (): void {
 
 it('keeps an isolated log out of the general index and shows it on a locked table', function (): void {
     config()->set('moontrail.isolated_log_names', ['secrets']);
+    Gate::define('viewMoonTrailIsolatedLog', static fn (): bool => true);
 
     $admin = TestAdmin::query()->create(['name' => 'Admin User', 'email' => 'admin@example.com']);
     $post = MoonTrailObserver::withoutTracking(
@@ -209,12 +213,13 @@ it('keeps an isolated log out of the general index and shows it on a locked tabl
         'event'        => 'accessed',
         'subject_type' => $post->getMorphClass(),
         'subject_id'   => $post->getKey(),
-        'properties'   => ['attributes' => ['serial_num' => 'SN-1', 'login' => 'ada']],
+        'properties'   => ['attributes' => ['serial_num' => 'SN-1', 'login' => 'PRIVATE_LOGIN_SENTINEL']],
     ]);
 
     Livewire::actingAs($admin)
         ->test(ActivityIndex::class)
-        ->assertSee('Ordinary row')
+        ->assertSee('TestAdmin #' . $admin->getKey())
+        ->assertDontSee('Ordinary row')
         ->assertSee('TestAdmin')
         ->assertSee('Date until')
         ->assertDontSee('Secret row')
@@ -236,10 +241,11 @@ it('keeps an isolated log out of the general index and shows it on a locked tabl
                 ['key' => 'login', 'label' => 'Login'],
             ],
         ])
-        ->assertSee('Secret row')
-        ->assertSee('SN-1')
-        ->assertSee('ada')
-        ->assertSee('S/N')
+        ->assertSee('TestPost #' . $post->getKey())
+        ->assertDontSee('Secret row')
+        ->assertDontSee('SN-1')
+        ->assertDontSee('PRIVATE_LOGIN_SENTINEL')
+        ->assertDontSee('S/N')
         ->assertSee('TestPost')
         ->assertSee('Date until')
         ->assertDontSee('Ordinary row')

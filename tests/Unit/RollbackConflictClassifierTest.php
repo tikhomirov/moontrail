@@ -18,7 +18,7 @@ it('classifies a db constraint violation as db_constraint reason', function (): 
 
     expect($result)->toBeInstanceOf(RollbackConflictException::class)
         ->and($result->reason)->toBe('db_constraint')
-        ->and($result->getPrevious())->toBe($queryException);
+        ->and($result->getPrevious())->toBeNull();
 });
 
 it('classifies a generic runtime exception as unknown reason', function (): void {
@@ -28,13 +28,13 @@ it('classifies a generic runtime exception as unknown reason', function (): void
 
     expect($result)->toBeInstanceOf(RollbackConflictException::class)
         ->and($result->reason)->toBe('unknown')
-        ->and($result->getPrevious())->toBe($generic);
+        ->and($result->getPrevious())->toBeNull();
 });
 
-it('preserves original message in classified exception', function (): void {
+it('does not expose original message in classified exception', function (): void {
     $original = new RuntimeException('original error message');
 
     $result = RollbackConflictClassifier::classify($original);
 
-    expect($result->getMessage())->toBe('original error message');
+    expect($result->getMessage())->toBe('Rollback could not be completed safely.');
 });

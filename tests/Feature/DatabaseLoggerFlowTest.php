@@ -9,7 +9,9 @@ use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
 beforeEach(function (): void {
+    $this->actingAsRecordViewer();
     config()->set('moontrail.activity_logger', 'database');
+    restartMoonTrailRuntimeFixture();
     app()->forgetInstance(ActivityLoggerContract::class);
     app()->forgetInstance(ActivityQueryContract::class);
 });

@@ -6,7 +6,8 @@
     ])
 --}}
 @php
-    $event = \MoonShine\MoonTrail\Enums\ActivityEvent::tryFrom((string) $activity->event);
+    $value = $eventValue ?? ($activity->event ?? null);
+    $event = \MoonShine\MoonTrail\Enums\ActivityEvent::tryFrom((string) $value);
 
     if ($event instanceof \MoonShine\MoonTrail\Enums\ActivityEvent) {
         $label = e($event->label());
@@ -20,9 +21,7 @@
         };
         $msAlEventClass = 'ms-al-event-' . str_replace('_', '-', $event->value);
     } else {
-        $label = $activity->event !== null && $activity->event !== ''
-            ? e(ucfirst((string) $activity->event))
-            : '—';
+        $label = e(\MoonShine\MoonTrail\Support\SafeAuditLabels::eventLabel($value));
         $color = 'gray';
         $icon = '';
         $msAlEventClass = 'ms-al-event-unknown';

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
@@ -11,6 +12,8 @@ use MoonShine\Support\Enums\Ability;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
+    $this->allowDiscoveryFixtures();
+    $this->actingAsRecordViewer();
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 });
 
@@ -234,14 +237,12 @@ it('index page exposes the standard MoonShine filter fields', function (): void 
         ->toArray();
 
     expect($filters->isNotEmpty())->toBeTrue()
-        ->and($filters->count())->toBe(8)
+        ->and($filters->count())->toBe(6)
         ->and($columns)->toBe([
             'log_name',
             'event',
             'subject_type',
             'subject_id',
-            'causer_type',
-            'causer_id',
             'date_from',
             'date_until',
         ]);
@@ -249,11 +250,12 @@ it('index page exposes the standard MoonShine filter fields', function (): void 
     // MoonShine 4 still serves the filter form from the resource, which
     // delegates to the index page. MoonShine 5 has no resource getFilters().
     if (method_exists($resource, 'getFilters')) {
-        expect($resource->getFilters()->count())->toBe(8);
+        expect($resource->getFilters()->count())->toBe(6);
     }
 });
 
 it('applies filters from direct query format', function (): void {
+    config()->set('moontrail.filter_options.static.log_names', ['orders']);
     $post = TestPost::query()->create(['name' => 'Direct Filters']);
 
     $matched = Activity::query()->create([
@@ -285,8 +287,6 @@ it('applies filters from direct query format', function (): void {
         'event'        => 'updated',
         'subject_type' => TestPost::class,
         'subject_id'   => (string) $post->getKey(),
-        'causer_type'  => TestPost::class,
-        'causer_id'    => '10',
         'date_from'    => '2026-02-01',
         'date_until'   => '2026-02-28',
     ]);
@@ -301,7 +301,7 @@ it('applies filters from direct query format', function (): void {
     expect($ids)->toBe([$matched->id]);
 });
 
-it('applies filters from moonshine style query format', function (): void {
+it('rejects unsupported causer filters in moonshine style query format', function (): void {
     $post = TestPost::query()->create(['name' => 'Nested Filters']);
 
     $matched = Activity::query()->create([
@@ -340,7 +340,7 @@ it('applies filters from moonshine style query format', function (): void {
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 
-    expect($ids)->toBe([$matched->id]);
+    expect($ids)->toBe([]);
 });
 
 it('ignores invalid date filters without throwing errors', function (): void {
@@ -386,6 +386,7 @@ it('ignores invalid date filters without throwing errors', function (): void {
 });
 
 it('applies valid date filters in strict Y-m-d format', function (): void {
+    config()->set('moontrail.filter_options.static.log_names', ['orders']);
     $post = TestPost::query()->create(['name' => 'Valid Date Filters']);
 
     Activity::query()->create([
@@ -427,16 +428,18 @@ it('applies valid date filters in strict Y-m-d format', function (): void {
     expect($builder->pluck('id')->all())->toBe([$matched->id]);
 });
 
-it('searches by properties using fallback like strategy', function (): void {
+it('does not search raw properties even when legacy raw search is enabled', function (): void {
     // Поиск по properties (JSON) включается флагом: по умолчанию выключен
     // ради seq scan на больших таблицах.
     config()->set('moontrail.ui.search_in_json', true);
 
+    $first = TestPost::query()->create(['name' => 'Authorized first']);
+    $second = TestPost::query()->create(['name' => 'Authorized second']);
     Activity::query()->create([
         'log_name'     => 'default',
         'description'  => 'plain description',
         'subject_type' => TestPost::class,
-        'subject_id'   => 1,
+        'subject_id'   => $first->id,
         'causer_type'  => null,
         'causer_id'    => null,
         'event'        => 'updated',
@@ -447,7 +450,7 @@ it('searches by properties using fallback like strategy', function (): void {
         'log_name'     => 'default',
         'description'  => 'another description',
         'subject_type' => TestPost::class,
-        'subject_id'   => 2,
+        'subject_id'   => $second->id,
         'causer_type'  => null,
         'causer_id'    => null,
         'event'        => 'updated',
@@ -465,10 +468,11 @@ it('searches by properties using fallback like strategy', function (): void {
     $builder = $method->invoke($resource, Activity::query());
     $ids = $builder->pluck('id')->all();
 
-    expect($ids)->toBe([$matched->id]);
+    expect($ids)->toBe([]);
 });
 
 it('searches by numeric ids extracted from mixed query like product 46', function (): void {
+    DB::table('test_posts')->insert([['id' => 46, 'name' => 'Allowed 46'], ['id' => 47, 'name' => 'Allowed 47']]);
     $matched = Activity::query()->create([
         'log_name'     => 'default',
         'description'  => 'plain description without requested phrase',

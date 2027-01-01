@@ -9,7 +9,6 @@ use MoonShine\MoonTrail\Components\ActivityTimeline;
 use MoonShine\MoonTrail\Contracts\ActivityFormatterContract;
 use MoonShine\MoonTrail\Contracts\ActivityRecordContract;
 use MoonShine\MoonTrail\Diff\DiffComputer;
-use MoonShine\MoonTrail\Models\ModelVersion;
 
 /**
  * Prepares display data for Activity detail sections and provides
@@ -32,15 +31,14 @@ final readonly class ActivityDetailPresenter
         $dateFormat = MoonTrailConfig::uiDateFormat();
 
         $record = $this->recordFactory->fromModel($activity);
+        app(ActivityAuthorizationResolver::class)->authorize($record);
         $rawKey = $record->getId();
 
         return [
-            'id'      => (string) $rawKey,
-            'logName' => is_scalar(data_get($activity, 'log_name')) && (string) data_get($activity, 'log_name') !== ''
-                ? (string) data_get($activity, 'log_name')
-                : null,
-            'activity'    => $activity,
-            'description' => $this->formatDescription($record),
+            'id'          => (string) $rawKey,
+            'logName'     => SafeAuditLabels::log($activity->getAttribute('log_name')),
+            'event'       => SafeAuditLabels::event($record->getEvent()),
+            'description' => SafeAuditLabels::eventLabel($record->getEvent()),
             'date'        => $record->getCreatedAt()->format($dateFormat),
         ];
     }
@@ -50,16 +48,18 @@ final readonly class ActivityDetailPresenter
     {
         $record = $this->recordFactory->fromModel($activity);
 
+        app(ActivityAuthorizationResolver::class)->authorize($record);
+
         return [
             'causer' => [
-                'morphType' => $record->getCauserType(),
-                'morphId'   => $record->getCauserId(),
-                'model'     => data_get($activity, 'causer'),
+                'morphType' => null,
+                'morphId'   => null,
+                'model'     => null,
             ],
             'subject' => [
                 'morphType' => $record->getSubjectType(),
                 'morphId'   => $record->getSubjectId(),
-                'model'     => data_get($activity, 'subject'),
+                'model'     => null,
             ],
         ];
     }
@@ -70,7 +70,7 @@ final readonly class ActivityDetailPresenter
         $record = $this->recordFactory->fromModel($activity);
 
         return [
-            'changes' => DiffComputer::fromActivity($record),
+            'changes' => DiffComputer::fromAuthorizedActivity($record),
         ];
     }
 
@@ -87,15 +87,20 @@ final readonly class ActivityDetailPresenter
             return [];
         }
 
+        app(ActivityAuthorizationResolver::class)->authorize($record);
+        $authorization = app(RecordAuthorizationResolver::class);
+
+        if (! $authorization->versionHistoryAvailable()) {
+            return ['timeline' => ActivityTimeline::make(label: (string) __('moontrail::ui.history'))];
+        }
+
+        $subject = $authorization->subject($record->getSubjectType(), $record->getSubjectId());
         $perPage = MoonTrailConfig::uiPerPage();
 
-        $versions = ModelVersion::query()
-            ->where('versionable_type', $record->getSubjectType())
-            ->where('versionable_id', $record->getSubjectId())
-            ->with('author')
+        $versions = $authorization->versions($subject)
             ->latest('version')
             ->limit($perPage)
-            ->get()
+            ->get(VersionViewMetadata::COLUMNS)
             ->all();
 
         if ($versions === []) {
@@ -105,7 +110,7 @@ final readonly class ActivityDetailPresenter
         return [
             'timeline' => ActivityTimeline::make(
                 label: (string) __('moontrail::ui.history'),
-            )->setVersions(array_values($versions)),
+            )->setVersions(array_values($versions), $subject),
         ];
     }
 

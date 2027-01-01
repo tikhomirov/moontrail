@@ -57,7 +57,7 @@ it('does not cache distinct filter values when cache is disabled', function (): 
         ->and($query->distinctCalls)->toBe(2);
 });
 
-it('caches distinct filter values when cache is enabled', function (): void {
+it('does not share distinct values from an unsupported custom query even when enabled', function (): void {
     config()->set('moontrail.filter_options.strategy', 'database_distinct');
     config()->set('moontrail.filter_options.cache.enabled', true);
     config()->set('moontrail.filter_options.cache.ttl', 120);
@@ -102,5 +102,5 @@ it('caches distinct filter values when cache is enabled', function (): void {
 
     expect($options->logNames())->toBe(['alpha' => 'alpha', 'beta' => 'beta'])
         ->and($options->logNames())->toBe(['alpha' => 'alpha', 'beta' => 'beta'])
-        ->and($query->distinctCalls)->toBe(1);
+        ->and($query->distinctCalls)->toBe(2);
 });

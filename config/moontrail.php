@@ -6,6 +6,14 @@ use MoonShine\MoonTrail\Resources\MoonTrailResource;
 
 return [
     'ui_adapter' => 'headless',
+
+    // Explicit host assertion: this connection has one immutable audit identity domain.
+    // Leave null for shared/moving tenant data; historical rows have no tenant/origin key.
+    'authorization' => [
+        'isolated_connection' => null,
+        // Trusted FQCNs for convention-discovered policies (explicit Gate policies and morph aliases also qualify).
+        'subject_classes' => [],
+    ],
     /*
     |--------------------------------------------------------------------------
     | Activity Logger
@@ -65,6 +73,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'versioning' => [
+        'generation_attributes' => [], // Optional class => immutable incarnation identifier column.
+        'legacy_subjects'       => [], // Explicit owner-attested stored morph type => ['class' => ..., 'table' => ...].
         // Enable automatic version creation on model changes.
         'enabled' => true,
 
@@ -146,7 +156,9 @@ return [
 
         // Cache for the KPI stats aggregate (GROUP BY event).
         // fresh_ttl — fresh window; stale_ttl — stale-while-revalidate window
-        // (used only when the host cache supports Cache::flexible).
+        // Raw shared caching requires a trusted ActivityCacheNamespace binding.
+        // Redis uses fenced synchronous refresh; local ArrayStore is process-only.
+        // Unknown/replica/in-memory/transaction scopes bypass shared cache.
         'stats_cache' => [
             'enabled'   => true,
             'fresh_ttl' => 300,
@@ -194,8 +206,8 @@ return [
         'cache' => [
             'enabled' => env('MOONTRAIL_FILTER_CACHE', false),
             'ttl'     => env('MOONTRAIL_FILTER_CACHE_TTL', 3600),
-            // Stale-while-revalidate: после ttl значение отдаётся из кэша,
-            // а пересчёт идёт в фоне (нужен кэш-стор с поддержкой flexible).
+            // Raw distinct cache requires a trusted ActivityCacheNamespace.
+            // The refresh winner recomputes synchronously; concurrent readers may use stale data.
             'stale_ttl' => env('MOONTRAIL_FILTER_CACHE_STALE_TTL', 86400),
         ],
 

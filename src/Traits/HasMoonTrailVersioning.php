@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use MoonShine\MoonTrail\Models\ModelVersion;
-use MoonShine\MoonTrail\MoonTrailObserver;
+use MoonShine\MoonTrail\Relations\VerifiedLatestVersion;
+use MoonShine\MoonTrail\Relations\VerifiedVersionMany;
+use MoonShine\MoonTrail\Support\ObserverRegistrar;
 
 /**
  * Provides versioning capabilities (versions relation, excluded fields, rollback flag).
@@ -22,17 +24,13 @@ trait HasMoonTrailVersioning
      */
     public function versions(): MorphMany
     {
-        return $this->morphMany(ModelVersion::class, 'versionable')
-            ->orderByDesc('version');
+        return new VerifiedVersionMany(ModelVersion::query(), $this, 'model_versions.versionable_type', 'model_versions.versionable_id', $this->getKeyName());
     }
 
-    /**
-     * @return MorphOne<ModelVersion, $this>
-     */
+    /** @return MorphOne<ModelVersion, $this> */
     public function latestVersion(): MorphOne
     {
-        return $this->morphOne(ModelVersion::class, 'versionable')
-            ->latestOfMany('version');
+        return new VerifiedLatestVersion(ModelVersion::query(), $this, 'model_versions.versionable_type', 'model_versions.versionable_id', $this->getKeyName());
     }
 
     public function currentVersionNumber(): int
@@ -55,10 +53,12 @@ trait HasMoonTrailVersioning
 
     protected static function bootHasMoonTrailVersioning(): void
     {
-        static::registerModelEvent('created', MoonTrailObserver::class . '@created');
-        static::registerModelEvent('updated', MoonTrailObserver::class . '@updated');
-        static::registerModelEvent('deleted', MoonTrailObserver::class . '@deleted');
-        static::registerModelEvent('restored', MoonTrailObserver::class . '@restored');
+        ObserverRegistrar::registerCurrent();
+    }
+
+    protected function initializeHasMoonTrailVersioning(): void
+    {
+        ObserverRegistrar::registerCurrent();
     }
 
     /**

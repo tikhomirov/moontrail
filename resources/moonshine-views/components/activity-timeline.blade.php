@@ -70,7 +70,9 @@
         <h3 id="ms-al-tl-label" class="text-sm font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-4 sr-only">{{ $label }}</h3>
     @endif
 
-    @if(count($versions) === 0)
+    @if(!$historyAvailable)
+        <p role="status">{{ __('moontrail::ui.version_history_unavailable') }}</p>
+    @elseif(count($versions) === 0)
         <div class="ms-al-empty flex flex-col items-center justify-center py-12 gap-3" role="status" aria-live="polite">
             <svg class="w-14 h-14 text-gray-200 dark:text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
@@ -91,12 +93,7 @@
                 @php
                     $cfg             = $eventConfig[$version->event] ?? $defaultConfig;
                     $eventEnum       = \MoonShine\MoonTrail\Enums\ActivityEvent::tryFrom($version->event);
-                    $eventLabel      = $eventEnum?->label() ?? ucfirst(str_replace('_', ' ', $version->event));
-                    $authorModel     = $version->author;
-                    $authorName      = is_object($authorModel)
-                        ? (data_get($authorModel, 'name') ?? data_get($authorModel, 'email'))
-                        : null;
-                    $authorName      = is_scalar($authorName) ? (string) $authorName : null;
+                    $eventLabel      = $eventEnum?->label() ?? \MoonShine\MoonTrail\Support\SafeAuditLabels::eventLabel($version->event);
                     $isLatest        = $loop->first;
                     $msDot           = ($cfg['ms_dot'] ?? 'ms-al-tl-dot-unknown') . ($isLatest ? ' ms-al-tl-dot-latest' : '');
                     $msBadge         = $cfg['ms_badge'] ?? 'ms-al-event-unknown';
@@ -107,7 +104,7 @@
 
                 <div class="ms-al-tl-item relative flex gap-4 @if(! $loop->last) pb-5 @endif"
                      role="listitem"
-                     x-data="{{ $showDiff && $version->activity_id ? 'Object.assign({ showDiff: false }, activityLogDiff(' . $version->activity_id . '))' : '{ showDiff: false }' }}">
+                     x-data="{{ $showDiff && $version->activity_id ? 'Object.assign({ showDiff: false }, activityLogDiff(' . $version->id . '))' : '{ showDiff: false }' }}">
 
                     {{-- Timeline dot column --}}
                     <div class="ms-al-tl-dot flex-shrink-0 z-10 mt-0.5" aria-hidden="true">
@@ -159,13 +156,7 @@
                         {{-- Card body --}}
                         <div class="ms-al-tl-body px-4 py-3">
                             {{-- Author --}}
-                            @if($authorName)
-                                <div class="ms-al-author flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 mb-3">
-                                    <span aria-hidden="true">{!! \MoonShine\MoonTrail\Support\SvgIcons::user('w-3.5 h-3.5', 'flex-shrink-0') !!}</span>
-                                    {{ __('moontrail::ui.author') }}:
-                                    <span class="font-semibold text-gray-700 dark:text-gray-200">{{ $authorName }}</span>
-                                </div>
-                            @endif
+
 
                             {{-- Action buttons --}}
                             <div class="flex items-center gap-2 flex-wrap" role="group" aria-label="{{ __('moontrail::ui.version') }} #{{ $version->version }}">
@@ -191,7 +182,7 @@
                                     </span>
                                 @endif
 
-                                @if($showRollback && $canRollback && (int) $version->id !== $currentVersionId)
+                                @if($showRollback && $canRollback && $version->getAttribute('rollback_available') === true && (int) $version->id !== $currentVersionId)
                                     <button type="button"
                                             @click="$dispatch('open-rollback-modal', { versionId: {{ $version->id }}, versionNum: {{ $version->version }}, versionAt: @js($version->created_at?->format($dateFormat)) })"
                                             aria-label="{{ __('moontrail::ui.rollback_to_version', ['version' => $version->version]) }}"
@@ -199,6 +190,8 @@
                                         <span aria-hidden="true">{!! \MoonShine\MoonTrail\Support\SvgIcons::rolledBack('w-3.5 h-3.5') !!}</span>
                                         {{ __('moontrail::ui.rollback_to_version', ['version' => $version->version]) }}
                                     </button>
+                                @elseif($showRollback && $canRollback && (int) $version->id !== $currentVersionId)
+                                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('moontrail::ui.rollback_version_unavailable') }}</span>
                                 @elseif($showRollbackHint && (int) $version->id !== $currentVersionId)
                                     <span class="ms-al-rollback-denied inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/40 text-gray-400 dark:text-gray-500 cursor-not-allowed select-none"
                                           title="{{ __('moontrail::ui.rollback_denied_hint') }}"
@@ -270,7 +263,7 @@
 @once
 <link rel="stylesheet" href="{{ asset('vendor/moontrail/moontrail.css') }}">
 <script>
-    function activityLogDiff(activityId) {
+    function activityLogDiff(versionId) {
         return {
             isLoaded: false,
             hasAttempted: false,
@@ -286,7 +279,7 @@
 
                 try {
                     const res = await fetch(
-                        `{{ url(config('moonshine.prefix', 'admin') . '/moontrail') }}/${activityId}/diff`,
+                        `{{ url(config('moonshine.prefix', 'admin') . '/moontrail/versions') }}/${versionId}/diff`,
                         { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }
                     );
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);

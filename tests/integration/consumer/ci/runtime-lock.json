@@ -1,0 +1,14 @@
+{
+  "platform": "linux/amd64",
+  "php": {
+    "8.2": {"image": "php:8.2-cli-bookworm@sha256:363158ab5813a7890dee5c8bacf43f2fba10d96fccf0237f7c25ad18b8a815c4", "version": "8.2.37"},
+    "8.3": {"image": "php:8.3-cli-bookworm@sha256:ce9d5d5e168cd2cc8348ae9d784e075bfe2a106f1755f0bb91064a22dd98db0a", "version": "8.3.38"},
+    "8.4": {"image": "php:8.4-cli-bookworm@sha256:eec8e51a94704052a2f2bee0eac0338b2b7c232428c0a6cc5f7d3374165de4bf", "version": "8.4.29"}
+  },
+  "composer": {"image": "composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f", "version": "2.11.3"},
+  "mysql": {"image": "mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b", "version": "8.0.46"},
+  "pgsql": {"image": "postgres:alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89", "version": "19.0"},
+  "redis": {"image": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe", "version": "7.4.12", "php_extension": "6.2.0"},
+  "node": "22.22.1",
+  "chrome": {"version": "159.0.8154.112", "url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-linux64.zip", "sha256": "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb"}
+}

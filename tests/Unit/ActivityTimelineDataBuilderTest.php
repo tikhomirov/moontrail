@@ -6,7 +6,8 @@ use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Support\ActivityTimelineDataBuilder;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
-it('computes changes count for versions with activity', function (): void {
+it('computes changes count for authorized linked activity', function (): void {
+    $this->actingAsRecordViewer();
     $post = TestPost::query()->create(['name' => 'Initial']);
     $post->update(['name' => 'Updated']);
 

@@ -16,6 +16,7 @@ beforeEach(function (): void {
 
 it('resolves spatie logger when driver is spatie', function (): void {
     config()->set('moontrail.activity_logger', 'spatie');
+    restartMoonTrailRuntimeFixture();
     app()->forgetInstance(ActivityLoggerContract::class);
 
     $logger = app(ActivityLoggerContract::class);
@@ -25,6 +26,7 @@ it('resolves spatie logger when driver is spatie', function (): void {
 
 it('resolves database logger when driver is database', function (): void {
     config()->set('moontrail.activity_logger', 'database');
+    restartMoonTrailRuntimeFixture();
 
     app()->forgetInstance(ActivityLoggerContract::class);
 
@@ -35,6 +37,7 @@ it('resolves database logger when driver is database', function (): void {
 
 it('resolves null logger when driver is none', function (): void {
     config()->set('moontrail.activity_logger', 'none');
+    restartMoonTrailRuntimeFixture();
 
     app()->forgetInstance(ActivityLoggerContract::class);
 

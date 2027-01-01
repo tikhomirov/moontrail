@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\View;
 use MoonShine\MoonTrail\Contracts\ActivityLoggerContract;
 use MoonShine\MoonTrail\Pages\MoonTrailDetailPage;
+use MoonShine\MoonTrail\Pages\MoonTrailIndexPage;
 use MoonShine\MoonTrail\Pages\MoonTrailPage;
 use MoonShine\MoonTrail\Resources\MoonTrailResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
 beforeEach(function (): void {
+    $this->actingAsRecordViewer();
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 });
 
@@ -46,4 +48,17 @@ it('renders MoonTrailDetailPage main layer for activity record', function (): vo
     $layer = $ref->invoke($page);
 
     expect($layer)->not->toBeEmpty();
+});
+
+it('renders unavailable discovery through the localized Blade view without raw markup', function (): void {
+    $rendered = false;
+    View::composer('moontrail-moonshine::pages.scope-unavailable', static function () use (&$rendered): void {
+        $rendered = true;
+    });
+    app('translator')->addLines(['ui.scope_unavailable' => '<unsafe-scope>'], app()->getLocale(), 'moontrail');
+    $page = app(MoonTrailIndexPage::class);
+    $html = (new ReflectionMethod($page, 'renderKpiBlock'))->invoke($page);
+    expect($rendered)->toBeTrue()
+        ->and($html)->toContain('&lt;unsafe-scope&gt;')
+        ->and($html)->not->toContain('<unsafe-scope>');
 });

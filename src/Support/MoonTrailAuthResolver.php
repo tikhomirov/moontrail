@@ -17,10 +17,13 @@ final class MoonTrailAuthResolver
     public function resolveUser(): ?Model
     {
         try {
-            $guardName = config('moontrail.auth_guard', 'web');
-            $guard = config('moontrail.ui_adapter') === 'moonshine' && class_exists(MoonShineAuth::class)
-                ? MoonShineAuth::getGuard()
-                : Auth::guard(is_string($guardName) ? $guardName : 'web');
+            $guardName = $this->guardName();
+
+            if ($guardName === null) {
+                return null;
+            }
+
+            $guard = Auth::guard($guardName);
 
             if ($guard->check()) {
                 $user = $guard->user();
@@ -30,16 +33,25 @@ final class MoonTrailAuthResolver
                 }
             }
 
-            if (config('moontrail.ui_adapter') === 'moonshine') {
-                $defaultUser = auth()->user();
-
-                return $defaultUser instanceof Model ? $defaultUser : null;
-            }
-
             return null;
         } catch (Throwable) {
             return null;
         }
+    }
+
+    public function guardName(): ?string
+    {
+        $guard = config('moontrail.auth_guard', 'web');
+
+        if (! is_string($guard) || $guard === '' || $guard === '0') {
+            return null;
+        }
+
+        if (config('moontrail.ui_adapter') === 'moonshine' && class_exists(MoonShineAuth::class)) {
+            $guard = MoonShineAuth::getGuardName();
+        }
+
+        return $guard === '' || $guard === '0' ? null : $guard;
     }
 
     public function resolveId(): int|string|null

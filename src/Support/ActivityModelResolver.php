@@ -31,6 +31,16 @@ final readonly class ActivityModelResolver
         return $this->runtime->activityModel;
     }
 
+    /** @return class-string<Model> */
+    public function configuredModelClass(): string
+    {
+        $configured = $this->runtime->configuredActivityModel;
+
+        return $this->runtime->configuredDriver === 'custom' && is_string($configured) && is_subclass_of($configured, Model::class)
+            ? $configured
+            : $this->runtime->activityModel;
+    }
+
     /**
      * @return class-string<Model>
      */

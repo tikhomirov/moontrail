@@ -10,19 +10,16 @@ and rollback for Laravel applications. UI is pluggable via `ui_adapter` (`headle
 `spatie/laravel-activitylog` when installed), `database`, `none`, `custom`. It provides:
 
 - Diff viewer (field-level HTML diff)
-- Versioning (`model_versions` snapshots)
-- Transactional rollback (validated restore + audit trail)
+- Versioning (sanitized `model_versions` snapshots with durable canonical identity)
+- Transactional confirmed rollback of permitted historical fields, with current authorization, state verification and validation
 
 **Package type:** Composer library
 
 **Minimum PHP:** 8.2 (`composer.json`)
 
-**Target Laravel:** 11.x–13.x. MoonShine stays optional (`moonshine/moonshine ^4.8 || ^5.0`). MoonShine 5 requires PHP 8.4.
+**Target Laravel:** 12.x–13.x, 11.x legacy/EOL compatibility only. Laravel 13 requires PHP 8.3+. MoonShine stays optional (`moonshine/moonshine ^4.18.2 || ^5.0`). MoonShine 5 requires PHP 8.4.
 
-**Core dependencies:**
-
-- `moonshine/moonshine ^4.8 || ^5.0`
-- `spatie/laravel-activitylog ^4.7`
+**Core dependencies:** Laravel framework and Brick Math (see composer.json). Headless needs no UI or external logger. Optional: MoonShine ^4.18.2 or ^5.0, Livewire 3, stock Spatie ^4.7.
 
 ## 2) Commands (local)
 
@@ -93,10 +90,10 @@ You may swap them in a host application service provider via `$this->app->bind(.
 ### Core data flow
 
 1. Model event → `MoonTrailObserver` writes activity through the configured `ActivityLoggerContract` backend (auto/spatie/database/none/custom)
-2. `VersionManagerContract::createVersion()` stores snapshot in `model_versions`
+2. The version manager creates sanitized snapshots with durable ledger allocation and verified owned provenance where available.
 3. UI (MoonShine Resource / Components) displays timeline and lazy-loads diffs
 4. `DiffComputer` computes changes → `DiffRendererContract` renders HTML
-5. Rollback endpoint calls `RollbackStrategyContract::rollback()` (transactional)
+5. User-facing rollback calls `ConfirmedRollbackContract` issue/confirm, not the trusted raw strategy. Require trusted isolated connection, actual guard, per-record view, separate rollback permission and scoped discovery; mixed isolated-log version history is unavailable. Follow the [security contract](docs/security-record-boundary.md) and [guide](GUIDE.md).
 
 ## 5) Public API rules (backwards compatibility)
 

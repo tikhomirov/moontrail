@@ -48,3 +48,9 @@ it('throws for invalid activity logger driver', function (): void {
     expect(static fn () => app(ActivityRuntimeResolver::class)->resolve())
         ->toThrow(RuntimeException::class, 'Unsupported moontrail.activity_logger: weird-driver');
 });
+
+it('fails clearly when an explicitly selected Spatie dependency is unavailable', function (): void {
+    config()->set('moontrail.activity_logger', 'spatie');
+    expect(static fn () => app(ActivityRuntimeResolver::class)->resolve(spatieInstalled: false))
+        ->toThrow(RuntimeException::class, 'requires spatie/laravel-activitylog');
+});

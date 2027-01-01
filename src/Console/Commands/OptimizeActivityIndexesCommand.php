@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Support\ActivityIndexStatements;
+use MoonShine\MoonTrail\Support\ActivityRuntime;
 use Throwable;
 
 /**
@@ -26,6 +27,11 @@ final class OptimizeActivityIndexesCommand extends Command
 
     public function handle(): int
     {
+        if (ActivityRuntime::current()->resolvedDriver === 'none') {
+            $this->info('Activity backend is disabled — nothing to do.');
+
+            return self::SUCCESS;
+        }
         $table = $this->resolveTable();
         $driver = (string) DB::connection()->getDriverName();
 

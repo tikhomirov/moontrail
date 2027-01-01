@@ -4,24 +4,18 @@
 
 ## Features
 
-| Feature | Description |
+MoonTrail is a Laravel/Eloquent package, not just a MoonShine extension. Headless is the default; MoonShine and Livewire are optional adapters.
+
+| Feature | Contract |
 |---|---|
-| **Visual Diff Viewer** | Color-coded side-by-side comparison of field changes (added / modified / removed) |
-| **Model Versioning** | Automatic full-attribute snapshots on every create, update, delete, and restore |
-| **Transactional Rollback** | Restore any model to a previous version with row-level locking and validation |
-| **IDOR & Policy Protection** | Secure access: Gate & policy checks (`view`, `viewAny`, `update`) on subject models before serving diffs or details |
-| **Storage-Level Masking** | Sensitive data configured in `moontrail.ui.hidden_fields` / `moontrail.ui.masked_fields` masked pre-storage in both activity logs and version snapshots |
-| **Octane & Worker Safe** | `MoonTrailObserver::withoutTracking()` for leak-free, scoped execution in long-running processes |
-| **Timeline Component** | Chronological history with dates, authors, event badges, and inline diff |
-| **Rollback Confirmation** | Alpine.js modal with snapshot timestamp and warnings before destructive actions |
-| **Rollback Authorization** | Secure-by-default: rollback requires explicit opt-in via model method or Laravel policy |
-| **Activity Log Resource** | Global MoonShine resource with filters, search, and paginated log browsing |
-| **Auto-Tracking** | Track third-party models (e.g. `MoonshineUser`) via config — no trait needed |
-| **Menu Integration** | `MoonTrailMenuItem::make()` with customizable default state (`menu.default_open`) and `localStorage` persistence |
-| **Safe Chunked Pruning** | `moontrail:prune` deletes records in batches of 1,000 to prevent database table locks on large datasets |
-| **Extensible** | Swap DiffRenderer, VersionManager, RollbackStrategy, ActivityFormatter via IoC |
-| **Localized** | English and Russian translations included |
-| **Dark Mode** | Full dark mode support in all UI components |
+| Versioning | Snapshots of supported safe attributes on Eloquent events; bulk SQL writes bypass events |
+| Comparison | Authorized comparison of safe fields; protected fields, raw authors and arbitrary legacy descriptions are withheld |
+| Rollback | Transactional restore of permitted fields with fresh state verification, validation and one-time confirmation |
+| Activity | Native database, stock Spatie, none or explicitly integrated custom storage; UI requires a trusted discovery scope and per-record access |
+| Storage | Durable ledger, monotonic version numbers, immutable owned activity association, retention without identity reuse |
+| UI | English/Russian timeline and diff, optional MoonShine or Livewire, headless without admin dependencies |
+
+See the [security record boundary](docs/security-record-boundary.md) and [upgrade and recovery](docs/upgrade.md).
 
 ---
 
@@ -81,7 +75,7 @@ Behavior per adapter:
 - **Routes and rollback/diff endpoints are registered only in the `moonshine` adapter** (they depend on `moonshine.*` config for prefix and middleware). See [HTTP Endpoints](#http-endpoints).
 - The `WithMoonTrailTab` trait and `ActivityTimeline` MoonShine component only make sense in the `moonshine` adapter — they push MoonShine components to a MoonShine resource detail page.
 - `headless` is for API-only usage: keep `HasMoonTrailVersioning`/`HasMoonTrail` on models and use the [Programmatic API](#programmatic-api).
-- In `livewire` mode, mount the registered components in your own Blade views. The Livewire index supports `showKpi`, `onlyLogName` and `attributeColumns` — see [Isolated logs](#isolated-logs).
+- In `livewire` mode, mount the registered components in your own Blade views. The Livewire index supports `showKpi`, `onlyLogName` — see [Isolated logs](#isolated-logs).
 
 ### Choosing an adapter
 
@@ -97,8 +91,7 @@ Or set it directly in `config/moontrail.php`:
 ```
 
 > **Legacy published configs:** configs published before the adapter split have no `ui_adapter` key.
-> If MoonShine is installed, MoonTrail keeps the old behaviour and runs as `moonshine`;
-> otherwise it falls back to `headless`. Add the `ui_adapter` key explicitly to control this.
+> Only an existing legacy config array without this key activates `moonshine` automatically when the installed Composer version is supported (^4.18.2 or ^5.0). A fresh install or an unsupported/unknown version stays `headless`. Explicitly choosing an unsupported MoonShine adapter fails with upgrade/headless instructions before its UI registrations. Set `ui_adapter` explicitly to control this; headless does not depend on MoonShine.
 
 > **Changing `ui_adapter`** affects which views and routes are registered. Clear caches after changing it:
 > `php artisan optimize:clear`.
@@ -118,6 +111,8 @@ Or set it directly in `config/moontrail.php`:
 ---
 
 ## Filter Options Strategy
+
+In authorized UI, options derive only from the authorized discovery scope; shared raw caches are bypassed. Static options are intersected with observed authorized values.
 
 `config/moontrail.php` now includes `filter_options.strategy`:
 
@@ -162,37 +157,13 @@ MoonTrail ships out-of-the-box caches for the three queries that get slow on
 multi-million-row `activity_log` tables, plus a PostgreSQL guard and an
 index helper.
 
-### Caches (enabled by default)
+### Caches (trusted raw queries only)
 
-| Key | Default | What it protects |
-|---|---|---|
-| `ui.stats_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 300 / 86400 | KPI `GROUP BY event` aggregate |
-| `ui.count_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 60 / 21600 | pagination `COUNT(*)` |
-| `filter_options.cache.enabled` / `ttl` / `stale_ttl` | `false` / 3600 / 86400 | distinct filter values |
-
-- Both stats and count caches use `Cache::flexible` (stale-while-revalidate)
-  when the host supports it (Laravel ≥ 11.16); older versions fall back to
-  `Cache::remember`.
-- Cache keys are namespaced per activity driver, model class, isolated log
-  names and active filters (excluding `page`), so configuration changes
-  invalidate stale numbers.
-- Graceful degradation: if the stats aggregate or the count fails
-  (timeout, DB error), MoonTrail logs a warning and degrades instead of
-  returning a 500 — KPI cards are hidden and pagination falls back to
-  `simplePaginate` (no total). Failed results are never cached.
+Stats, count and distinct caches apply to trusted raw activity queries, not security-scoped UI. Raw shared caching requires a trusted `ActivityCacheNamespace` binding. Keys incorporate actual connection and scope; Redis supports fenced stale-while-revalidate, and unsupported stores bypass unsafe publication. Failed refreshes never extend freshness. When unavailable, raw count can fall back to simple pagination. See [cache contract](docs/security-record-boundary.md#raw-activity-aggregate-and-filter-cache).
 
 ### statement_timeout (PostgreSQL)
 
-Heavy uncached queries are wrapped in a guard that sets
-`SET statement_timeout = '<N>s'` before the query and resets it to `0`
-afterwards. Only works on PostgreSQL; if the database user lacks rights to
-`SET`, queries run without the guard. Configure with:
-
-```php
-'ui' => [
-    'statement_timeout' => 30, // seconds, 0 = off
-],
-```
+`ui.statement_timeout` bounds raw heavy reads on the actual PostgreSQL query PDO, preserving the previous timeout and host transaction semantics. A lost connection is not silently retried on an unguarded PDO. Zero disables the guard. Scoped UI does not share raw cache/timeout diagnostics.
 
 ### Index helper
 
@@ -222,15 +193,7 @@ Control with `moontrail.ui.searchable_filters` (default `true`).
 
 ### Search without JSON
 
-The global search no longer runs `LIKE` over the `properties` (JSON) column
-by default — on large tables that forces a seq scan. Enable it explicitly
-when you need to find rows by attribute values:
-
-```php
-'ui' => [
-    'search_in_json' => false, // default
-],
-```
+Authorized UI search accepts only canonical subject identity and approved event/log labels. `ui.search_in_json` is a trusted raw query option and cannot enable JSON search in scoped UI.
 
 ---
 
@@ -311,12 +274,27 @@ Breaking behavior changes to account for:
 
 ## Requirements
 
-- **PHP** 8.2+ (MoonShine 5 requires PHP 8.4)
-- **Laravel** 11–13
-- **MoonShine** 4.8+ or 5.x, optional
+- **PHP** 8.2+ for Laravel 12; 8.3+ for Laravel 13 (MoonShine 5 requires PHP 8.4).
+- **Laravel framework** 12 or 13. Laravel 11 (PHP 8.2+) is EOL and retained only for legacy compatibility testing, not recommended for production. Standalone Illuminate components are not supported.
+- **Brick Math** is a required runtime dependency and is resolved by Composer alongside the installed Laravel version; no admin UI, external activity logger or development packages are needed for headless use.
+- **MoonShine** 4.18.2+ or 5.x, optional. Earlier 4.x releases are not supported: the upstream [security advisory GHSA-54q6-6rhc-7gc4](https://github.com/moonshine-software/moonshine/security/advisories/GHSA-54q6-6rhc-7gc4) is fixed in 4.18.2.
 - **spatie/laravel-activitylog** 4.7+ (optional; used by default when installed)
 - **Tailwind CSS** configured in the host app (required for package UI styles)
 - **Alpine.js** in the host app (required for rollback modal and JSON expand/copy controls)
+
+### Verified candidate compatibility
+
+Physical PHP versions: 8.2.37, 8.3.38, 8.4.29. Tested Laravel 11.57.2 (legacy/EOL only), 12.78.0, 13.50.0 (PHP 8.3+); Livewire 3.8.15; MoonShine 4.18.2 and 4.21.1; MoonShine 5.0.0 and 5.1.0 on PHP 8.4 with Laravel 12/13 and also Laravel 11 (legacy/EOL test only); stock Spatie 4.12.3. These are tested points, not every Cartesian combination. MoonShine 4.8 was security-blocked; Laravel 13 with PHP 8.2 is upstream incompatible.
+
+| Gate | Results before final documentation changes |
+|---|---|
+| Actual no-dev ZIP installation | 38 PASS, 3 security exclusions, 1 upstream incompatibility |
+| Browser/server authorization | 18 lanes, 36 cold/cached phases |
+| Upgrade from 1.3.2 and recovery | 6 lanes native/stock Spatie × SQLite 3.40.1, MySQL 8.0.46, PostgreSQL 19.0 |
+| Fresh installed roundtrip | 7 lanes, including PostgreSQL+Redis 7.4.12 (PhpRedis 6.2.0) |
+| Source | 565 tests, 2276 assertions, 12 additional stable development environments |
+
+Physical DB lanes used PHP 8.3.38 (native Laravel 12.78.0, stock Spatie Laravel 13.50.0). These results describe one previously accepted candidate, not a CVE-free or production-ready claim; the final documentation archive requires a separate gate. Hosted GitHub CI has not run. Laravel 11 is EOL and not recommended for production.
 
 ### Host Frontend Requirements (Important)
 
@@ -355,14 +333,14 @@ The package auto-discovers via Laravel's package discovery. No manual provider r
 
 ### Migrations
 
-`php artisan migrate` is enough: the package registers its migrations via `loadMigrationsFrom`, so they run straight from the package `database/migrations` directory. Two tables are involved:
+Choose the backend in configuration before running `php artisan migrate`. Core migrations are automatically registered; native activity migrations are registered only when the effective backend is `database`. Core migration also prepares the durable ledger, confirmations and mixed identity schema. The main record tables are:
 
 | Table | Created by | Needed when |
 |---|---|---|
 | `model_versions` | `2024_01_01_000001_create_model_versions_table.php` | Always (versioning/rollback) |
-| `moontrail_activity_log` | `2024_01_01_000002_create_moontrail_activity_log_table.php` + two follow-up migrations (schema alignment, index optimization) | Only for the `database` logger (`activity_logger=database`) |
+| `moontrail_activity_log` | `2024_01_01_000002_create_moontrail_activity_log_table.php` + additive alignment, indexes, identity widening and provenance preparation | Only for the `database` logger (`activity_logger=database`) |
 
-Key `model_versions` columns (useful when debugging the history/diff chain): `versionable_type`/`versionable_id` (polymorphic link to the model), `version` (per-record number), `snapshot` (full attribute JSON), `activity_id` (nullable link to the matching activity row — initial versions may have none), `event`, `is_rollback`, `rollback_to_version`, `author` morphs.
+Key `model_versions` columns (useful when debugging the history/diff chain): `versionable_type`/`versionable_id` (polymorphic link to the model), `version` (per-record number), `snapshot` (sanitized attribute JSON), `activity_id` (nullable link to the matching activity row — initial versions may have none), `event`, `is_rollback`, `rollback_to_version`, `author` morphs.
 
 If you prefer to keep migrations in your app's `database/migrations` (for review or custom edits), publish them instead:
 
@@ -372,6 +350,18 @@ php artisan migrate
 ```
 
 > **Note:** package migrations run from the package directory until you publish copies with the same file names; published copies then take precedence. Do not publish and modify copies unless you intend to own them — after publishing, upgrades of migration files must be merged manually.
+
+For a selected stock Spatie backend, first install and migrate the host's own activity table. The package does not automatically prepare external storage on fresh installs. In a frozen maintenance window with a verified backup, explicitly run:
+
+```bash
+php artisan moontrail:prepare-activity --logger=spatie --database=<actual-connection>
+```
+
+The command adds only nullable correlation and binding columns and the correlation unique index. It refuses the wrong connection, absent/non-stock table, incompatible ID schema or missing subject/causer indexes. It never widens external Spatie keys. Choose the host key schema appropriate to its models (a mixed varchar ID schema supports decimal, UUID and ULID), then prepare again. Package-owned writes fail closed until the storage is compatible and prepared. For a late native backend, select `database`, restart/configure the app and migrate first; if a prior migration was recorded with the backend absent, run `moontrail:prepare-activity --logger=database --database=<actual-connection>` to repair the existing native table without replaying old basenames. The `moontrail-native-activity` publication tag is also available for explicitly publishing native migrations.
+
+The historical combined migration `2026_12_31_000007_add_activity_provenance.php` is preserved byte-for-byte, but no longer automatically registered or published for fresh installations. Its existing migration-ledger entry and already-published host file remain untouched; new core/native preparation is additive. On an upgrade, review any **unrun** legacy host-published migration before applying it, as that historical file also prepared an existing same-connection Spatie table. Never overwrite, rename or replay installed migration files.
+
+Freeze all writers (including queue workers, external DB writers and retention) and verify a full compatible backup before applying the identity widening migrations. Keep the independently captured latest version-store manifest. The migration preserves store UUID, ledger generation/high-water, numeric version/activity IDs and original V1 claims, with durable pre-DDL row/index/ledger hashes and native proof attestations. Migration 000011 preserves permanent non-payload spent receipts and includes their retired state in the latest backup manifest; never prune these receipts. It rotates the restore epoch only after successful verification; interrupted preparation remains unavailable until exact resume. If verification fails or the stored data changed during the freeze, restore the verified backup rather than rebuilding claims or forcing readiness. Downgrade requires full backup restore, not destructive migration rollback. See [security record boundary](docs/security-record-boundary.md) for identity and provenance limitations.
 
 ## Rebranding Migration Notes
 
@@ -463,7 +453,7 @@ class Post extends Model
 
 This enables:
 - Activity logging: `HasMoonTrail` wires Spatie's `LogsActivity` options (below) and MoonTrail's own observer, which writes activity through the configured backend — see [Choosing Activity Logger](#choosing-activity-logger)
-- Version snapshots on every model event
+- Safe attribute snapshots on supported tracked Eloquent events
 - Rollback support (disabled by default — see [Enabling Rollback](#enabling-rollback))
 
 **Trait choice rule:** `HasMoonTrail` composes `HasMoonTrailActivity`, which hard-depends
@@ -493,8 +483,7 @@ class PostResource extends ModelResource
 ```
 
 > This trait pushes a MoonShine `Tabs` component to the resource detail page, so it only
-> works in the `moonshine` UI adapter. In `headless`/`livewire` adapters use the
-> Livewire components instead — see [UI Adapters](#ui-adapters).
+> works in the explicitly selected `moonshine` UI adapter. For standalone Livewire components select `livewire`; headless registers no UI and requires your own authorized integration — see [UI Adapters](#ui-adapters).
 > Customize the tab via `activityTabLabel()`, `activityTabLimit()`, `activityTabShowRollback()`.
 
 ### Step 3: Add Activity Log to the Menu
@@ -515,146 +504,70 @@ protected function menu(): array
 
 The `MoonTrailMenuItem` reads the icon and resource class from config automatically.
 
-**That's it.** Every create, update, and delete on your model is now tracked with full versioning, visual diff, and rollback.
+The selected model can now produce safe version snapshots on supported Eloquent events. User-facing history and rollback remain denied until you configure the record authorization below; global browsing additionally requires a trusted discovery scope.
 
 ### Verify the Installation
 
-1. `php artisan route:list --name=moontrail` — the two `admin/moontrail/*` routes exist (MoonShine adapter).
-2. Open the Activity Log page via the admin menu (`MoonTrailMenuItem`).
-3. Create or update a tracked model, then confirm a `model_versions` row appears (`versionable_type`, `snapshot`) and the history tab shows the entry.
+1. `php artisan route:list --name=moontrail` — the four `admin/moontrail/*` routes exist (MoonShine adapter).
+2. After configuring the record authorization and discovery provider below, open the Activity Log page via the admin menu (`MoonTrailMenuItem`).
+3. Create or update a tracked model, then confirm a `model_versions` row appears (`versionable_type`, `snapshot`) and, after authorization, the history tab shows the entry. Also test denied access.
 4. Nothing logged? Check the trait is on the model, `versioning.enabled`, and the resolved logger — see [Mode → Requirements Matrix](#mode--requirements-matrix) and the log line about resolved driver.
 
 ---
 
 ## Enabling Rollback
 
-Rollback is **disabled by default** (secure-by-default). The rollback button is only shown when the current user is explicitly authorized.
-
-There are two ways to enable it:
+History and rollback deny by default. First attest the physically isolated connection in `moontrail.authorization.isolated_connection`, configure the actual guard, trusted subject type and per-record `view`. Soft-deleted subjects also require `viewMoonTrailArchive`; hard-deleted subjects are denied. Global browsing requires a separate `ActivityScopeProvider` (see [security boundary](docs/security-record-boundary.md)); `viewAny` cannot substitute for per-record access.
 
 ### Option A — `isRollbackAllowed()` in the model (simple)
 
-```php
-class Post extends Model
-{
-    use HasMoonTrail;
-
-    public function isRollbackAllowed(): bool
-    {
-        return true;
-        // or: return auth()->user()?->isAdmin() ?? false;
-    }
-}
-```
+MoonShine only, when Gate/policy has no decision. Explicit Gate denial wins. Model opt-in never replaces view or other required checks.
 
 ### Option B — Laravel Policy (recommended for fine-grained control)
 
-Create a policy with a `rollback` method:
-
-```php
-// app/Policies/PostPolicy.php
-class PostPolicy
-{
-    public function rollback(User $user, Post $post): bool
-    {
-        return $user->hasRole('admin');
-    }
-}
-```
-
-Register it in `AppServiceProvider` or `AuthServiceProvider`:
-
-```php
-use Illuminate\Support\Facades\Gate;
-
-Gate::policy(Post::class, PostPolicy::class);
-```
+Implement `view(User $user, Post $post)` and `rollback(User $user, Post $post)` using your application's actual rules; register the policy with Laravel Gate. Headless and Livewire require Gate/policy rather than model opt-in.
 
 ### Authorization matrix (secure-by-default)
 
 | Condition | Result |
 |---|---|
-| MoonShine guard not authenticated | Deny |
-| Policy registered with `rollback` method | Delegate to policy |
-| No policy, model has `isRollbackAllowed()` | Use model method |
-| Otherwise | Deny |
+| Missing actor, isolated connection, trusted type or view | Deny |
+| Any isolated log configured | Version history and rollback unavailable |
+| Missing separate rollback permission or verified target | Deny |
+| Stale/replayed/missing confirmation | Deny |
 
 ### When rollback is not allowed
 
-When `showRollback` is enabled but the user does not have permission, the timeline shows a
-muted read-only chip with a tooltip `"Rollback is not available: insufficient permissions."`
-instead of silently hiding the control. This helps administrators understand that the feature
-exists and why it is unavailable.
-
-To hide the control entirely instead of showing the hint, call `->withoutRollback()` on the component:
-
-```php
-ActivityTimeline::make('History', $this)->withoutRollback()
-```
-
----
+The UI omits the action for the current version; unavailable history is explicitly indicated, not shown as an empty history. Never bypass these checks through direct POST or raw ORM relations.
 
 ## Rollback Mechanics
 
 ### What happens during rollback
 
-1. **Pre-event** `ModelRollingBack` is fired (cancellable — see below).
-2. A database transaction is opened with `lockForUpdate()` on the target row.
-3. If the model is soft-deleted, it is restored.
-4. The snapshot fields are written back to the model.
-5. A new version is created with `is_rollback = true` and `rollback_to_version = N`,
-   preserving the full audit trail.
-6. The transaction is committed.
-7. **Post-event** `ModelRolledBack` is fired with `fromVersion`, `toVersion`, and `newVersion`.
+The built-in `ConfirmedRollbackContract` issues an opaque five-minute token bound to the exact target, actor, trusted session/context, current subject state and store epoch. Confirmation rechecks current access and state. Locks, server validation of the actual safe payload, source save, new version allocation, retention and receipt share one transaction. Protected values remain current; ambiguous nested changes are skipped. An unverified or damaged activity link does not become a rollback target via its legacy activity ID.
 
 ### Cancelling a rollback
 
-Any listener that returns `false` from `ModelRollingBack` will cancel the rollback before any
-database writes occur:
-
-```php
-use MoonShine\MoonTrail\Events\ModelRollingBack;
-
-Event::listen(ModelRollingBack::class, function (ModelRollingBack $event): bool {
-    if ($event->model instanceof Post && someCondition($event->model)) {
-        return false; // cancel
-    }
-});
-```
-
-When cancelled, `RollbackCancelledException` is thrown and the controller returns HTTP 422.
+A synchronous `ModelRollingBack` listener can return false inside the transaction. A vetoed save also cancels the operation; do not make irreversible external changes in veto/validation callbacks. `ModelRolledBack` fires after outermost commit.
 
 ### HTTP response codes
 
-| Situation | HTTP Status |
-|---|---|
-| Not authenticated / policy / model denies | 403 |
-| Version not found / validation fails / rollback cancelled | 422 |
-| DB constraint / concurrent write conflict | 409 |
-| Unexpected error | 500 |
+Hidden/missing records receive the same 404 from the controller; conflict/stale confirmation 409; validation, veto or no safe change 422. Application middleware may redirect guests or reject CSRF first.
 
 ### Rollback button visibility rule
 
-The rollback button is shown for all versions **except the earliest** (the first snapshot
-of the record). This is because rolling back to the very first version is equivalent to
-restoring the initial create state, which is always available.
-
----
+Only an eligible historical version, not the current version, with permission and verified target. UI visibility is not the server authorization boundary.
 
 ## HTTP Endpoints
 
-Two package routes exist, registered **only in the `moonshine` UI adapter**. The prefix
-follows your MoonShine prefix (default `admin`) and both routes inherit MoonShine
-middleware + auth middleware:
+MoonShine adapter only, under the configured panel prefix (normally `admin`). Livewire uses its components; headless registers no UI routes.
 
-| Method | URL (default prefix) | Purpose |
+| Method | URL | Purpose |
 |---|---|---|
-| `POST` | `/admin/moontrail/rollback` | Executes rollback (route name `moonshine.moontrail.rollback`) |
-| `GET` | `/admin/moontrail/{activity}/diff` | Returns JSON `{html, event}` with rendered diff for an activity record (route name `moonshine.moontrail.diff`) |
-
-These URLs are used by the timeline UI (diff fetch and rollback form). A 404 here usually
-means the routes were not registered — check `ui_adapter` (see
-[UI Adapters](#ui-adapters)) and run `php artisan route:list --name=moontrail`.
+| POST | /admin/moontrail/rollback/preview | `modelVersion` → `confirmation` (no-store) |
+| POST | /admin/moontrail/rollback | Same version ID and confirmation token, session/CSRF |
+| GET | /admin/moontrail/versions/{version}/diff | Authorized version comparison |
+| GET | /admin/moontrail/{activity}/diff | Authorized activity comparison |
 
 ---
 
@@ -679,7 +592,7 @@ return [
     // Eloquent model used by the read-path when activity_logger is 'custom'.
     'activity_model' => \MoonShine\MoonTrail\Models\MoonTrailActivity::class,
 
-    // true: observer exceptions are swallowed; false (default): reported via report().
+    // true: observer exceptions are swallowed; false (default): reported with sanitized diagnostics.
     'silent_failures' => false,
 
     'versioning' => [
@@ -764,22 +677,7 @@ return [
 
 ### Isolated logs
 
-`isolated_log_names` lists `log_name` values that stay out of the general history, its log filter and the KPI totals. The rows remain in the same activity table. Mount the Livewire index with `onlyLogName` to show exactly one of those logs. `attributeColumns` replaces the log column with scalar values from `properties.attributes`.
-
-```php
-'isolated_log_names' => ['secrets'],
-```
-
-```blade
-<livewire:moontrail-index
-    :only-log-name="'secrets'"
-    :show-kpi="false"
-    :attribute-columns="[
-        ['key' => 'serial_num', 'label' => 'S/N'],
-        ['key' => 'login', 'label' => 'Login'],
-    ]"
-/>
-```
+`isolated_log_names` excludes exact log names from general listing, filters and KPI. Server-mounted Livewire `onlyLogName` and direct activity views require the separate `viewMoonTrailIsolatedLog` Gate for each subject and log name. Arbitrary JSON columns, descriptions and authors are withheld from user listings. With any isolated names configured, all user-facing **version** history and rollback are unavailable, even to an authorized isolated-log viewer: ordinals/gaps could reveal other history. Trusted writes and raw APIs remain available. See [security boundary](docs/security-record-boundary.md).
 
 ### Choosing Activity Logger
 
@@ -835,7 +733,7 @@ MoonTrail supports multiple logging backends. Set the `activity_logger` option i
 php artisan migrate
 ```
 
-Then set `MOONTRAIL_LOGGER=database` in `.env` or update config. MoonTrail UI/Resource/Diff read from `moontrail_activity_log` in this mode.
+Set `MOONTRAIL_LOGGER=database` in `.env` or update config **before** migration; restart workers after switching. MoonTrail UI/Resource/Diff read from `moontrail_activity_log` in this mode.
 
 ⚠️ Database logger requires MoonTrail activity resource support (v2+).
 
@@ -855,7 +753,7 @@ Read-path note: query implementations intentionally keep direct Eloquent access 
 
 ### Silent Failures
 
-By default, observer exceptions are reported via `report()`. Set `silent_failures` to `true` to swallow exceptions silently:
+By default, observer exceptions are reported with sanitized diagnostics. Set `silent_failures` to `true` to swallow exceptions silently:
 
 ```php
 'silent_failures' => false, // default: report errors
@@ -863,7 +761,7 @@ By default, observer exceptions are reported via `report()`. Set `silent_failure
 
 ### Rollback and $fillable
 
-Rollback restores only fields listed in the model's `$fillable` array. If `$fillable` is empty (fully guarded model), rollback will succeed but no fields will be restored. Make sure your model declares the appropriate `$fillable` fields for rollback to work correctly.
+Rollback restores only permitted fillable fields under the current privacy policy; no safe payload is an explicit failure.
 
 ### Key Options
 
@@ -873,22 +771,22 @@ Rollback restores only fields listed in the model's `$fillable` array. If `$fill
 | `activity_logger` | `auto` | Activity backend: `auto`, `spatie`, `database`, `none`, `custom` |
 | `versioning.max_versions` | `50` | Max snapshots per model instance. `0` = unlimited |
 | `versioning.overflow_strategy` | `delete_oldest` | What to do when limit reached: `delete_oldest` or `prevent` |
-| `rollback.validate` | `true` | Validate snapshot against rules before restoring |
+| `rollback.validate` | `true` | Validate safe merged payload against rules before restoring |
 | `rollback.require_rules` | `false` | When `true`, rollback without explicit rules is denied |
 | `pruning.retention_days` | `90` | Default age threshold for `moontrail:prune` when `--days` is not passed |
-| `silent_failures` | `false` | `true`: observer exceptions swallowed; `false`: reported via `report()` |
+| `silent_failures` | `false` | `true`: observer exceptions swallowed; `false`: reported with sanitized diagnostics |
 | `ui.warn_if_tailwind_missing` | `true` | Logs a warning if host Tailwind config is missing package `content` paths |
 | `ui.hidden_fields` | `[password, ...]` | Fields hidden from diff globally (stripped before storage) |
-| `ui.masked_fields` | `[password, ..., token]` | Fields shown in diff as masked placeholders |
+| `ui.masked_fields` | `[password, ..., token]` | Protected fields omitted from storage and presentation |
 | `isolated_log_names` | `[]` | `log_name` values excluded from general history, filter and KPI totals |
 | `filter_options.cache.enabled` | `false` | Cache distinct-based filter options (`database_distinct` only) |
 | `filter_options.cache.ttl` | `3600` | Cache TTL in seconds for filter options |
 | `filter_options.cache.stale_ttl` | `86400` | Stale-while-revalidate window for filter options |
-| `ui.stats_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 300 / 86400 | Cache for KPI stats aggregate |
-| `ui.count_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 60 / 21600 | Cache for pagination COUNT |
+| `ui.stats_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 300 / 86400 | Trusted raw API KPI stats aggregate |
+| `ui.count_cache.enabled` / `fresh_ttl` / `stale_ttl` | `true` / 60 / 21600 | Trusted raw API pagination COUNT |
 | `ui.statement_timeout` | `30` | PostgreSQL statement_timeout for heavy uncached queries (0 = off) |
 | `ui.searchable_filters` | `true` | Searchable filter selects (needs host SlimSelect bootstrap) |
-| `ui.search_in_json` | `false` | Include `properties` (JSON) in the global search |
+| `ui.search_in_json` | `false` | Trusted raw API only; ignored in scoped UI |
 | `auto_track_models` | `[]` | Models tracked automatically without the trait |
 | `auto_track.log_to_activity` | `true` | `false`: auto-tracked models write versions only, no activity rows |
 | `tracked_models` | `[]` | Models shown as Activity Log menu sub-items (also auto-tracked) |
@@ -964,6 +862,10 @@ menu registration come from the `resource` block (`class`, `menu_icon`, `in_menu
 
 ## Programmatic API
 
+The examples below are trusted server code or local Tinker only. User-facing output requires record authorization and safe presentation, not raw DTOs/ORM.
+
+Guarded `versions`, `latestVersion` and inverse `versionable` support verified direct reads and bounded concrete eager loads (up to 40 fully hydrated parents per batch); latest is selected before filters. Correlated `withCount`, `whereHas`, `has` and equivalent existence operations cannot verify the incarnation and throw explicitly. Use a verified concrete subject's `versions()->count()` or `exists()` instead. Do not bypass proof through the raw builder or omit identity columns; see [identity boundaries](docs/security-record-boundary.md).
+
 ### Diff Viewer
 
 ```php
@@ -976,8 +878,10 @@ $changes = DiffComputer::compute(
     hiddenFields: ['password'],
 );
 
-// From a Spatie Activity record
-$changes = DiffComputer::fromActivity($activity);
+// Trusted code only: $activity is a previously retrieved stock Activity,
+// $post is the verified concrete subject. Adapt the Eloquent model to the contract.
+$record = app(\MoonShine\MoonTrail\Support\ActivityRecordFactory::class)->fromModel($activity);
+$changes = DiffComputer::fromActivity($record, $post);
 
 // Render to HTML
 $html = app(\MoonShine\MoonTrail\Contracts\DiffRendererContract::class)->render($changes);
@@ -992,62 +896,24 @@ use MoonShine\MoonTrail\Contracts\VersionManagerContract;
 
 $manager = app(VersionManagerContract::class);
 
-$version = $manager->createVersion($post, 'updated');
-$v1      = $manager->getVersion($post, 1);
-$diff    = $manager->diff($v1, $v2);         // FieldChange[]
-$diff    = $manager->diffWithCurrent($v1, $post);
+// $post is the persisted concrete model; normal events already created versions.
+$v1 = $manager->getVersion($post, 1);
+$v2 = $manager->getVersion($post, 2);
+if ($v1 !== null && $v2 !== null) {
+    $diff = $manager->diff($v1, $v2);
+    $currentDiff = $manager->diffWithCurrent($v1, $post);
+}
 ```
 
 ### RollbackService
 
-Authorize the model in your application first. Pass the version the user reviewed, even if a newer version now exists.
-
-```php
-use MoonShine\MoonTrail\Versioning\RollbackService;
-
-$restored = app(RollbackService::class)->rollback(
-    model: $post,
-    targetVersion: 3,
-    rules: ['title' => 'required|min:3'],
-    expectedCurrentVersion: $confirmedVersion,
-);
-```
-
-Rollback is wrapped in a database transaction with `lockForUpdate()`. The observer is
-automatically suspended during rollback to prevent duplicate version creation.
-
-Possible exceptions:
-
-| Exception | When |
-|---|---|
-| `ModelVersionNotFoundException` | Target version does not exist |
-| `RollbackDeniedException` | Authorization denied (no policy, model denies) |
-| `RollbackCancelledException` | A `ModelRollingBack` listener returned `false` |
-| `RollbackConflictException` | DB constraint or concurrent write conflict (has `->reason` field) |
-| `ValidationException` | Snapshot data failed validation rules |
+`RollbackService::rollback()` and raw version relations are trusted internal APIs, not user-facing endpoints. For a custom headless UI use the [confirmed API](docs/security-record-boundary.md#v1b-confirmed-rollback-and-transaction-boundary) with an authorized version ID, subject, trusted server context and `RollbackRulesProvider`. Never accept client context/rules, or substitute a version number for confirmation. MoonShine and Livewire use the built-in confirmation flow.
 
 ---
 
 ## Events
 
-| Event | Payload | Fired When |
-|---|---|---|
-| `ActivityLogged` | `$activity`, `$event`, `$subject`, `$causer` | Dispatched immediately after an activity log entry is written |
-| `VersionCreated` | `$model`, `$version` | A new version snapshot is stored |
-| `ModelRollingBack` | `$model`, `$targetVersion`, `$version` | Before rollback — **cancellable** (return `false` to abort) |
-| `ModelRolledBack` | `$model`, `$fromVersion`, `$toVersion`, `$newVersion` | After successful rollback and transaction commit |
-
-### Event lifecycle and transaction boundaries
-
-```
-event(ModelRollingBack)   ← fired BEFORE the transaction; return false to cancel
-  └─ DB::transaction
-       ├─ lockForUpdate
-       ├─ restore (if soft-deleted)
-       ├─ fill + save
-       └─ createVersion (is_rollback=true)
-event(ModelRolledBack)    ← fired AFTER commit; guaranteed data in payload
-```
+`ModelRollingBack` is a synchronous veto inside the transaction. Built-in `ActivityLogged`, `VersionCreated`, `ModelRolledBack` notifications wait for the outermost successful commit and never fire for a rolled-back owned write. Model references in events are trusted host data; don't serialize them for untrusted clients. Notifications are not durable delivery across process crashes; use a host outbox if required.
 
 ---
 
@@ -1091,7 +957,7 @@ Pruning config:
 ],
 ```
 
-CLI `--days` always overrides configured retention for one-off runs.
+CLI `--days` overrides configured retention only when supplied with a positive decimal integer (for example `--days=30`). Missing values, fractions, scientific notation, malformed text, integer overflow and cutoffs outside the portable calendar range 1000–9999 fail before any records are pruned. Omitting the option uses the configured retention. An explicitly supplied `--model` must be a nonempty stored morph type, not a missing or whitespace-only value; an invalid scope fails before any records are pruned. Omitting `--model` is intentionally unscoped. Custom activity models use their Eloquent bulk deletion behavior, including host soft deletes and global scopes. Unfiltered custom age pruning requires a physical `created_at`; a scoped `--model` additionally requires an exact physical `subject_type` and otherwise skips custom activity pruning without widening the scope.
 
 ---
 
@@ -1135,13 +1001,7 @@ $user = MoonTrailObserver::withoutTracking(function () {
 
 ## Security
 
-- All package routes are protected by MoonShine's authentication and session middleware.
-- IDOR protection: diff endpoints and activity views check Laravel Gates/Policies (`view`, `viewAny`) for the underlying model.
-- Storage-level sanitization: sensitive fields configured in `moontrail.ui.hidden_fields` are stripped before persistence.
-- Rollback is **secure-by-default**: the button is hidden unless explicitly allowed.
-- Authorization uses a single `RollbackAuthorizationResolver` shared by both the controller and the UI component.
-- Rollback actions require confirmation via an Alpine.js modal that displays the snapshot timestamp and version number.
-- DB conflicts during rollback return HTTP 409 (not 500), so the client can distinguish a conflict from an unexpected server error.
+Explicit trusted physical connection, actual guard, permitted types and per-record view are mandatory; discovery scope is separate. There is no automatic tenant isolation. Hidden/masked fields, Eloquent hidden and version exclusions are recursively omitted; old raw records, backups and external writes are not retroactively cleaned. Retain historical protection rules until separately reviewed. User-facing search is limited to approved metadata; shared raw API caches are bypassed for authorized UI. See the [security record boundary](docs/security-record-boundary.md).
 
 ---
 
@@ -1191,29 +1051,10 @@ php -d pcov.enabled=1 ./vendor/bin/pest -c phpunit.xml.dist --coverage --min=80
      See [Quick Start (Expanded)](#step-1-add-trait-to-your-model) and the
      [Mode → Requirements Matrix](#mode--requirements-matrix).
 
-6. **"Failed to load diff. Please try again."** in the timeline
-   - The timeline fetches `GET {moonshine-prefix}/moontrail/{activityId}/diff`. Check in order:
-     1. Check `storage/logs/laravel.log` around the time of the click — a logged exception
-        means the endpoint returned 500, and the cause is in the log, not in this chain.
-     2. The version row's `activity_id` points to an existing activity record. Versions
-        created while the activity write failed (e.g. the table was missing — look for
-        `MoonTrail: activity_log_write_failed` in the log) get `activity_id = null` and
-        can never load a diff.
-     3. The activity table (Spatie `activity_log` or `moontrail_activity_log`) actually
-        contains a row with that id (a `none` logger writes no rows — diff cannot work).
-     4. Call `GET /admin/moontrail/{id}/diff` directly (browser/curl) to see the raw
-        response: `404` = no activity record for that id (or routes missing), `403` =
-        viewing denied.
-     5. Routes registered only in the `moonshine` adapter — see
-        [HTTP Endpoints](#http-endpoints) and [UI Adapters](#ui-adapters).
-   - **Repair:** versions with a broken/null `activity_id` cannot be repaired retroactively.
-     Re-saving the model creates a fresh consistent version+activity pair; old broken
-     versions can be pruned (`moontrail:prune`) or ignored.
-   - **Diff authorization semantics (403):** the endpoint requires an authenticated
-     MoonShine user and, when the subject model has a policy, `view` on the subject
-     (`viewAny` on the class if the subject row is gone). `isRollbackAllowed()` and
-     rollback policies are **not** involved in diff loading — see
-     [Enabling Rollback](#enabling-rollback) for rollback-only authorization.
+6. **Failed to load diff**
+   - Check the adapter, actual guard, view permission and exact connection. 404 deliberately treats missing and hidden records alike; middleware may return 403/redirect.
+   - For an activity-linked version check its verified immutable association, not just activity_id. Legacy/unverified links are not reconstructed automatically. Isolated-log configuration disables version history.
+   - On a new save verify the owned logger outcome and version in an isolated copy. Do not repair old links by guessing.
 
 7. **Rollback modal appears off-screen or the confirm button does nothing**
    - A stale published asset. Re-publish the package CSS and hard-refresh the browser:
@@ -1236,8 +1077,8 @@ php -d pcov.enabled=1 ./vendor/bin/pest -c phpunit.xml.dist --coverage --min=80
 
 9. **UI loads but routes/menu/resource behave unexpectedly (or vice versa)**
    - Check the effective `ui_adapter`. Published configs predating the adapter split have
-     no `ui_adapter` key; with MoonShine installed MoonTrail then silently runs as
-     `moonshine`, without MoonShine — as `headless`. Set the key explicitly. See
+     no `ui_adapter` key; only a verified supported MoonShine installation activates
+     `moonshine` automatically. Fresh or unsupported installs stay `headless`. Explicit unsupported selection fails closed. Set the key explicitly. See
      [UI Adapters](#ui-adapters).
 
 10. **Menu item missing or sub-items wrong**
@@ -1252,7 +1093,6 @@ php -d pcov.enabled=1 ./vendor/bin/pest -c phpunit.xml.dist --coverage --min=80
    - Compare the published file with the package one and refresh it (this overwrites your
      customizations — review the diff first):
      ```bash
-     php artisan vendor:publish --tag=moontrail-config --force
      php artisan optimize:clear
      ```
 
@@ -1262,7 +1102,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## Additional Docs
 
-- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [CONTRIBUTING.md](https://github.com/tikhomirov/moontrail/blob/master/CONTRIBUTING.md)
 - [ABOUT.md](ABOUT.md)
 
 ## License

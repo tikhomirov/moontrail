@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail;
 
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use MoonShine\Contracts\Core\DependencyInjection\CoreContract;
 use MoonShine\Contracts\Core\ResourceContract;
-use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\MoonTrail\Activity\DatabaseActivityQuery;
 use MoonShine\MoonTrail\Activity\NullActivityQuery;
 use MoonShine\MoonTrail\Activity\SpatieActivityQuery;
@@ -21,12 +21,14 @@ use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimeline;
 use MoonShine\MoonTrail\Adapters\Livewire\Components\ActivityTimelineModal;
 use MoonShine\MoonTrail\Console\Commands\InstallMoonTrailCommand;
 use MoonShine\MoonTrail\Console\Commands\OptimizeActivityIndexesCommand;
+use MoonShine\MoonTrail\Console\Commands\PrepareActivityCommand;
 use MoonShine\MoonTrail\Console\Commands\PruneMoonTrailCommand;
 use MoonShine\MoonTrail\Contracts\ActivityFilterOptionsContract;
 use MoonShine\MoonTrail\Contracts\ActivityFormatterContract;
 use MoonShine\MoonTrail\Contracts\ActivityLoggerContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ActivityQueryUiContract;
+use MoonShine\MoonTrail\Contracts\ConfirmedRollbackContract;
 use MoonShine\MoonTrail\Contracts\DiffRendererContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\RollbackStrategyContract;
@@ -35,6 +37,7 @@ use MoonShine\MoonTrail\Diff\DefaultActivityFormatter;
 use MoonShine\MoonTrail\Diff\HtmlDiffRenderer;
 use MoonShine\MoonTrail\Logging\DatabaseActivityLogger;
 use MoonShine\MoonTrail\Logging\NullActivityLogger;
+use MoonShine\MoonTrail\Logging\ProtectedSpatieLogger;
 use MoonShine\MoonTrail\Logging\SpatieActivityLogger;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\Support\ActivityFilterOptionsProvider;
@@ -42,12 +45,18 @@ use MoonShine\MoonTrail\Support\ActivityModelResolver;
 use MoonShine\MoonTrail\Support\ActivityRecordFactory;
 use MoonShine\MoonTrail\Support\ActivityRuntime;
 use MoonShine\MoonTrail\Support\ActivityRuntimeResolver;
+use MoonShine\MoonTrail\Support\MigrationPaths;
+use MoonShine\MoonTrail\Support\MoonShineUiSupport;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\MoonTrailLogger;
+use MoonShine\MoonTrail\Support\ObserverRegistrar;
+use MoonShine\MoonTrail\Versioning\ConfirmedRollback;
 use MoonShine\MoonTrail\Versioning\RollbackAuthorizationResolver;
 use MoonShine\MoonTrail\Versioning\RollbackService;
 use MoonShine\MoonTrail\Versioning\VersionManager;
 use RuntimeException;
+use Spatie\Activitylog\ActivityLogger;
+use Spatie\Activitylog\Models\Activity;
 use Throwable;
 
 final class MoonTrailServiceProvider extends ServiceProvider
@@ -60,6 +69,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
         $this->app->bind(DiffRendererContract::class, HtmlDiffRenderer::class);
         $this->app->bind(VersionManagerContract::class, VersionManager::class);
         $this->app->bind(RollbackStrategyContract::class, RollbackService::class);
+        $this->app->bind(ConfirmedRollbackContract::class, ConfirmedRollback::class);
         $this->app->bind(ActivityFormatterContract::class, DefaultActivityFormatter::class);
         $this->app->bind(ActivityFilterOptionsContract::class, ActivityFilterOptionsProvider::class);
         $this->app->singleton(MoonTrailLogger::class);
@@ -80,7 +90,11 @@ final class MoonTrailServiceProvider extends ServiceProvider
             throw new RuntimeException('Unsupported moontrail.ui_adapter.');
         }
 
-        // Migrations are published explicitly by the installer for the selected driver.
+        if (config('moontrail.ui_adapter') === 'moonshine' && ! $this->app->make(MoonShineUiSupport::class)->available()) {
+            throw new RuntimeException(MoonShineUiSupport::REQUIREMENT_MESSAGE);
+        }
+
+        // Core migrations auto-load; native migration paths are selected at application boot.
         $this->loadTranslationsFrom(__DIR__ . '/../lang', 'moontrail');
 
         // Общий namespace: только view'хи, не зависящие от UI-адаптера.
@@ -99,10 +113,6 @@ final class MoonTrailServiceProvider extends ServiceProvider
         }
 
         if (config('moontrail.ui_adapter') === 'moonshine') {
-            if (! class_exists(MoonShineAuth::class)) {
-                throw new RuntimeException('MoonTrail MoonShine UI requires moonshine/moonshine.');
-            }
-
             $this->registerResource();
         }
 
@@ -118,6 +128,12 @@ final class MoonTrailServiceProvider extends ServiceProvider
             Livewire::component('moontrail-index', ActivityIndex::class);
         }
 
+        if (class_exists(Activity::class)) {
+            $this->app->extend(ActivityLogger::class, fn (ActivityLogger $logger): ActivityLogger => $logger::class === ActivityLogger::class
+                ? $this->app->make(ProtectedSpatieLogger::class)
+                : $logger);
+        }
+
         $this->registerAutoTracking();
         $this->registerModelVersionActivityResolver();
         $this->validateCustomModeBindings();
@@ -125,6 +141,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallMoonTrailCommand::class,
+                PrepareActivityCommand::class,
                 OptimizeActivityIndexesCommand::class,
                 PruneMoonTrailCommand::class,
             ]);
@@ -133,14 +150,12 @@ final class MoonTrailServiceProvider extends ServiceProvider
                 __DIR__ . '/../config/moontrail.php' => config_path('moontrail.php'),
             ], 'moontrail-config');
 
-            $this->publishes([
-                __DIR__ . '/../database/migrations/2024_01_01_000001_create_model_versions_table.php'             => database_path('migrations/2024_01_01_000001_create_model_versions_table.php'),
-                __DIR__ . '/../database/migrations/2024_01_01_000002_create_moontrail_activity_log_table.php'     => database_path('migrations/2024_01_01_000002_create_moontrail_activity_log_table.php'),
-                __DIR__ . '/../database/migrations/2026_03_22_000003_align_moontrail_activity_log_schema.php'     => database_path('migrations/2026_03_22_000003_align_moontrail_activity_log_schema.php'),
-                __DIR__ . '/../database/migrations/2026_03_22_000004_optimize_moontrail_activity_log_indexes.php' => database_path('migrations/2026_03_22_000004_optimize_moontrail_activity_log_indexes.php'),
-            ], 'moontrail-versions');
-
-            $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
+            $core = MigrationPaths::core();
+            $native = MigrationPaths::native();
+            $selected = ActivityRuntime::current()->resolvedDriver === 'database' ? [...$core, ...$native] : $core;
+            $this->publishes(MigrationPaths::publishMap($selected), 'moontrail-versions');
+            $this->publishes(MigrationPaths::publishMap($native), 'moontrail-native-activity');
+            $this->loadMigrationsFrom(array_map(MigrationPaths::path(...), $selected));
 
             $this->publishes([
                 __DIR__ . '/../resources/views'           => resource_path('views/vendor/moontrail'),
@@ -157,25 +172,29 @@ final class MoonTrailServiceProvider extends ServiceProvider
         }
     }
 
-    /**
-     * Configs published before the UI adapter split have no `ui_adapter` key.
-     * Back then MoonTrail always ran inside MoonShine, so keep that behaviour
-     * instead of silently falling back to the headless default, which drops
-     * the MoonShine views, routes and rollback controls.
+    /** Legacy published arrays may opt into a supported MoonShine installation.
+     * A fresh installation (no published array) always keeps the headless default.
      */
     private function resolveLegacyUiAdapter(): void
     {
         $appConfig = config('moontrail');
 
-        if (is_array($appConfig) && array_key_exists('ui_adapter', $appConfig)) {
+        if (! is_array($appConfig) || array_key_exists('ui_adapter', $appConfig)) {
             return;
         }
 
-        if (! class_exists(MoonShineAuth::class)) {
+        if ($this->app->make(MoonShineUiSupport::class)->available()) {
+            config()->set('moontrail.ui_adapter', 'moonshine');
+
             return;
         }
 
-        config()->set('moontrail.ui_adapter', 'moonshine');
+        // A legacy config without a proven supported adapter must stay headless.
+        try {
+            Log::warning('Legacy MoonTrail config has no ui_adapter. Using headless UI; install a supported MoonShine version (^4.18.2 or ^5.0) and set ui_adapter explicitly if needed.');
+        } catch (Throwable) {
+            // Logging may not yet be available during application registration.
+        }
     }
 
     private function registerActivityLogger(): void
@@ -224,7 +243,7 @@ final class MoonTrailServiceProvider extends ServiceProvider
     {
         $this->app->singleton(ActivityRuntimeResolver::class);
 
-        $this->app->bind(ActivityRuntime::class, fn (): ActivityRuntime => $this->app->make(ActivityRuntimeResolver::class)->resolve());
+        $this->app->singleton(ActivityRuntime::class, fn (): ActivityRuntime => $this->app->make(ActivityRuntimeResolver::class)->resolve());
     }
 
     private function registerActivityQueryUi(): void
@@ -327,44 +346,19 @@ final class MoonTrailServiceProvider extends ServiceProvider
 
     private function registerAutoTracking(): void
     {
-        /** @var array<int, class-string> $models */
-        $models = array_unique(array_merge(
-            MoonTrailConfig::autoTrackModels(),
-            MoonTrailConfig::menuModels(),
-        ));
-
-        if ($models === []) {
-            return;
-        }
-
-        $this->app->booted(function () use ($models): void {
-            $observer = $this->app->make(MoonTrailObserver::class);
-
-            foreach ($models as $modelClass) {
-                if (! class_exists($modelClass)) {
-                    continue;
-                }
-
-                if (! is_subclass_of($modelClass, Model::class)) {
-                    continue;
-                }
-
-                // Skip models that already have HasMoonTrail — the trait boot
-                // attaches the observer itself, so we must not double-attach.
-                if (in_array(Traits\HasMoonTrail::class, class_uses_recursive($modelClass), true)) {
-                    continue;
-                }
-
-                $modelClass::observe($observer);
+        $this->app->booted(ObserverRegistrar::registerCurrent(...));
+        $this->app->rebinding('events', static function ($app, $dispatcher): void {
+            if ($dispatcher instanceof Dispatcher) {
+                ObserverRegistrar::register($dispatcher);
             }
         });
     }
 
     private function registerModelVersionActivityResolver(): void
     {
-        ModelVersion::resolveActivityModelUsing(function (): string {
+        ModelVersion::resolveActivityModelUsing(static function (): string {
             /** @var class-string<Model> $activityModelClass */
-            $activityModelClass = $this->app->make(ActivityModelResolver::class)->resolveModelClass();
+            $activityModelClass = app(ActivityModelResolver::class)->resolveModelClass();
 
             return $activityModelClass;
         });

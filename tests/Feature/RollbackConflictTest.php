@@ -3,99 +3,60 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use MoonShine\Laravel\MoonShineAuth;
 use MoonShine\MoonTrail\Contracts\RollbackStrategyContract;
 use MoonShine\MoonTrail\Events\ModelRollingBack;
-use MoonShine\MoonTrail\Exceptions\RollbackCancelledException;
-use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
 use MoonShine\MoonTrail\Tests\Fixtures\AllowRollbackPolicy;
 use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 
-it('returns 409 when RollbackConflictException is thrown', function (): void {
+function rollbackConflictFixture(): array
+{
     Gate::policy(TestPost::class, AllowRollbackPolicy::class);
-
     $post = TestPost::query()->create(['name' => 'Original', 'body' => 'Body']);
     $post->update(['name' => 'Changed']);
+    $admin = TestAdmin::query()->create(['name' => 'Admin', 'email' => 'rollback-errors@example.test']);
+    test()->actingAs($admin, MoonShineAuth::getGuardName())->withoutMiddleware()->withSession([]);
 
-    $target = $post->versions()->where('version', 1)->firstOrFail();
+    return [$post, $post->versions()->where('version', 1)->firstOrFail()];
+}
 
-    $admin = TestAdmin::query()->create([
-        'name'  => 'Conflict Admin',
-        'email' => 'conflict-admin@example.test',
-    ]);
-
-    // Force a DB error inside the transaction by dropping the table in the handler
-    Event::listen(
-        ModelRollingBack::class,
-        static function (): void {
-            // after this listener returns, the service will try to run the transaction
-        },
-    );
-
-    // Simulate a DB constraint by overriding the service with one that throws
-    $this->app->bind(
-        RollbackStrategyContract::class,
-        static fn (): object => new class($post) implements RollbackStrategyContract
-        {
-            public function rollback(
-                Model $model,
-                int $targetVersion,
-                ?array $rules = null,
-            ): Model {
-                throw new RollbackConflictException(
-                    'Unique constraint violation',
-                    0,
-                    null,
-                    'db_constraint',
-                );
-            }
-        },
-    );
-
-    $this->actingAs($admin, MoonShineAuth::getGuardName())
-        ->withoutMiddleware()
-        ->post(route('moonshine.moontrail.rollback'), [
-            'modelVersion' => $target->id,
-        ])
-        ->assertStatus(409)
-        ->assertSessionHas('toast.message', __('moontrail::ui.rollback_error_conflict'));
+it('returns 409 and conflict toast when actual persisted state changes after preview', function (): void {
+    [$post, $target] = rollbackConflictFixture();
+    $confirmation = $this->postJson(route('moonshine.moontrail.rollback.preview'), ['modelVersion' => $target->id])->assertOk()->json('confirmation');
+    DB::table('test_posts')->where('id', $post->id)->update(['name' => 'Concurrent edit']);
+    $this->post(route('moonshine.moontrail.rollback'), ['modelVersion' => $target->id, 'confirmation' => $confirmation])
+        ->assertStatus(409)->assertSessionHas('toast.message', __('moontrail::ui.rollback_error_conflict'));
+    expect($post->fresh()->name)->toBe('Concurrent edit');
 });
 
-it('returns 422 when RollbackCancelledException is thrown', function (): void {
-    Gate::policy(TestPost::class, AllowRollbackPolicy::class);
+it('returns 422 and cancellation toast on actual synchronous veto of a confirmed rollback', function (): void {
+    [$post, $target] = rollbackConflictFixture();
+    $confirmation = $this->postJson(route('moonshine.moontrail.rollback.preview'), ['modelVersion' => $target->id])->assertOk()->json('confirmation');
+    Event::listen(ModelRollingBack::class, static fn (): bool => false);
+    $this->post(route('moonshine.moontrail.rollback'), ['modelVersion' => $target->id, 'confirmation' => $confirmation])
+        ->assertStatus(422)->assertSessionHas('toast.message', __('moontrail::ui.rollback_error_cancelled'));
+    expect($post->fresh()->name)->toBe('Changed');
+});
 
-    $post = TestPost::query()->create(['name' => 'Original', 'body' => 'Body']);
-    $post->update(['name' => 'Changed']);
+it('keeps the legacy three-parameter raw strategy callable but fails closed for unsupported UI', function (): void {
+    [$post, $target] = rollbackConflictFixture();
+    $strategy = new class implements RollbackStrategyContract
+    {
+        public int $calls = 0;
 
-    $target = $post->versions()->where('version', 1)->firstOrFail();
-
-    $admin = TestAdmin::query()->create([
-        'name'  => 'Cancel Admin',
-        'email' => 'cancel-admin@example.test',
-    ]);
-
-    $this->app->bind(
-        RollbackStrategyContract::class,
-        static fn (): object => new class implements RollbackStrategyContract
+        public function rollback(Model $model, int $targetVersion, ?array $rules = null): Model
         {
-            public function rollback(
-                Model $model,
-                int $targetVersion,
-                ?array $rules = null,
-            ): Model {
-                throw new RollbackCancelledException('Cancelled by listener.');
-            }
-        },
-    );
+            $this->calls++;
 
-    $this->actingAs($admin, MoonShineAuth::getGuardName())
-        ->withoutMiddleware()
-        ->post(route('moonshine.moontrail.rollback'), [
-            'modelVersion' => $target->id,
-        ])
-        ->assertStatus(422)
-        ->assertSessionHas('toast.message', __('moontrail::ui.rollback_error_cancelled'));
+            return $model;
+        }
+    };
+    app()->instance(RollbackStrategyContract::class, $strategy);
+    $this->postJson(route('moonshine.moontrail.rollback.preview'), ['modelVersion' => $target->id])->assertStatus(409);
+    $this->post(route('moonshine.moontrail.rollback'), ['modelVersion' => $target->id, 'confirmation' => 'invalid'])->assertStatus(409);
+    expect($strategy->calls)->toBe(0)->and(app(RollbackStrategyContract::class)->rollback($post, 1, []))->toBe($post)->and($strategy->calls)->toBe(1);
 });

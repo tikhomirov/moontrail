@@ -83,10 +83,7 @@ it('masks fields listed in maskedFields', function (): void {
 
     $changes = DiffComputer::compute($old, $new, maskedFields: ['token']);
 
-    expect($changes)->toHaveKey('token')
-        ->and($changes['token']->oldValue)->toBe('********')
-        ->and($changes['token']->newValue)->toBe('********')
-        ->and($changes['token']->masked)->toBeTrue();
+    expect($changes)->not->toHaveKey('token')->toHaveKey('name');
 });
 
 it('gives hiddenFields priority over maskedFields', function (): void {

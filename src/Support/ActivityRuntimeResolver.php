@@ -19,6 +19,11 @@ final class ActivityRuntimeResolver
         $configuredDriver = MoonTrailConfig::activityDriver();
         $resolvedDriver = $this->resolveDriver(configuredDriver: $configuredDriver, spatieInstalled: $spatieInstalled);
         $activityModel = $this->resolveActivityModel(resolvedDriver: $resolvedDriver);
+        $configuredModel = config('moontrail.activity_model');
+
+        if ($resolvedDriver === 'spatie' && config('activitylog.activity_model', Activity::class) !== Activity::class) {
+            throw new RuntimeException('MoonTrail spatie driver requires the stock Spatie activity model. Use custom driver for other models.');
+        }
 
         return new ActivityRuntime(
             configuredDriver: $configuredDriver,
@@ -26,15 +31,17 @@ final class ActivityRuntimeResolver
             activityModel: $activityModel,
             supportsModelDetail: in_array($resolvedDriver, ['spatie', 'database'], true),
             supportsDynamicFilterOptions: in_array($resolvedDriver, ['spatie', 'database'], true),
+            configuredActivityModel: is_string($configuredModel) && is_subclass_of($configuredModel, Model::class) ? $configuredModel : null,
         );
     }
 
     private function resolveDriver(string $configuredDriver, ?bool $spatieInstalled): string
     {
         return match ($configuredDriver) {
-            'auto'                                 => $this->isSpatieInstalled($spatieInstalled) ? 'spatie' : 'database',
-            'spatie', 'database', 'none', 'custom' => $configuredDriver,
-            default                                => throw new RuntimeException('Unsupported moontrail.activity_logger: ' . $configuredDriver),
+            'auto'                       => $this->isSpatieInstalled($spatieInstalled) ? 'spatie' : 'database',
+            'spatie'                     => $this->isSpatieInstalled($spatieInstalled) ? 'spatie' : throw new RuntimeException('MoonTrail spatie driver requires spatie/laravel-activitylog.'),
+            'database', 'none', 'custom' => $configuredDriver,
+            default                      => throw new RuntimeException('Unsupported moontrail.activity_logger: ' . $configuredDriver),
         };
     }
 

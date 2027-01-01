@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace MoonShine\MoonTrail\Versioning;
 
+use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -20,10 +22,13 @@ use MoonShine\MoonTrail\Exceptions\ModelVersionNotFoundException;
 use MoonShine\MoonTrail\Exceptions\NoChangesToRollbackException;
 use MoonShine\MoonTrail\Exceptions\RollbackCancelledException;
 use MoonShine\MoonTrail\Exceptions\RollbackConflictException;
+use MoonShine\MoonTrail\Exceptions\RollbackDeniedException;
 use MoonShine\MoonTrail\Models\ModelVersion;
 use MoonShine\MoonTrail\MoonTrailObserver;
+use MoonShine\MoonTrail\Support\CommittedEvent;
 use MoonShine\MoonTrail\Support\MoonTrailConfig;
 use MoonShine\MoonTrail\Support\MoonTrailLogger;
+use MoonShine\MoonTrail\Support\RollbackPayloadBuilder;
 use Throwable;
 
 final readonly class RollbackService implements RollbackStrategyContract
@@ -33,236 +38,191 @@ final readonly class RollbackService implements RollbackStrategyContract
         private MoonTrailLogger $logger,
     ) {}
 
-    /**
-     * Roll back the model to the given snapshot version.
-     *
-     * Event flow (outside the DB transaction):
-     *   1. event()->until(ModelRollingBack) — cancellable pre-event.
-     *      If any listener returns false the rollback is aborted and
-     *      RollbackCancelledException is thrown without any DB writes.
-     *   2. DB::transaction — model fill + save + rollback-version creation.
-     *   3. event(ModelRolledBack) — post-event dispatched after commit.
-     *
-     * @throws ValidationException
-     * @throws RollbackConflictException
-     * @throws RollbackCancelledException
-     * @throws ModelVersionNotFoundException
-     */
+    /** Trusted host API; not a user-facing permission or confirmation boundary. */
     public function rollback(Model $model, int $targetVersion, ?array $rules = null, ?int $expectedCurrentVersion = null): Model
     {
-        if ($expectedCurrentVersion === null && config('moontrail.ui_adapter') !== 'moonshine') {
-            throw new RollbackConflictException('Expected current version is required outside MoonShine.');
+        return $this->execute($model, $targetVersion, $rules, $expectedCurrentVersion);
+    }
+
+    /**
+     * Internal confirmed capability. The verifier runs on freshly locked state both before and after the trusted veto.
+     *
+     * @param Closure(Model, ModelVersion, array{digest:string,generation:string,high_water:int}, RollbackConfirmationPhase): (array<string,mixed>|null) $verify
+     */
+    public function confirmed(Model $model, int $targetVersion, Closure $verify): Model
+    {
+        if (! $this->versionManager instanceof VersionManager) {
+            throw new RollbackConflictException('Confirmed rollback capability is unavailable.');
         }
 
-        $this->logger->info('rollback_start', [
-            'subject_type'   => $model->getMorphClass(),
-            'subject_id'     => $model->getKey(),
-            'target_version' => $targetVersion,
-        ]);
+        return $this->execute($model, $targetVersion, null, null, $verify);
+    }
 
-        $version = $this->versionManager->getVersion($model, $targetVersion);
+    public function reserveWriter(Connection $connection): void
+    {
+        if ($connection->getDriverName() === 'sqlite') {
+            $connection->table('moontrail_version_store')->where('id', 1)->update(['ready' => $connection->raw('ready')]);
+        }
+    }
 
-        if (! $version instanceof ModelVersion) {
-            $exception = new ModelVersionNotFoundException("Version {$targetVersion} not found for model.");
-            $this->logger->warning('rollback_failed', $this->logger->withException($exception, [
-                'subject_type'   => $model->getMorphClass(),
-                'subject_id'     => $model->getKey(),
-                'target_version' => $targetVersion,
-                'reason'         => 'version_not_found',
-            ]));
+    public function lockedSubject(Model $model): Model
+    {
+        $query = $model->newQuery()->withoutEagerLoads();
 
-            throw $exception;
+        if ($this->usesSoftDeletes($model)) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+        }
+        $fresh = $query->whereKey($model->getKey())->lockForUpdate()->firstOrFail();
+
+        if (VersionIdentity::for($fresh) != VersionIdentity::for($model)) {
+            throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
         }
 
-        // Pre-event: cancellable — Event::until() stops at the first listener
-        // that returns false and itself returns false. A null return means all
-        // listeners ran without cancelling.
-        if (Event::until(new ModelRollingBack($model, $targetVersion, $version)) === false) {
-            $exception = new RollbackCancelledException(
-                "Rollback to version {$targetVersion} was cancelled by a listener.",
-            );
+        return $fresh;
+    }
 
-            $this->logger->warning('rollback_failed', $this->logger->withException($exception, [
-                'subject_type'   => $model->getMorphClass(),
-                'subject_id'     => $model->getKey(),
-                'target_version' => $targetVersion,
-                'reason'         => 'cancelled',
-            ]));
-
-            throw $exception;
-        }
-
-        $payload = $this->filterSnapshot($model, $version->snapshot);
-
-        if ($payload === []) {
-            $modelClass = $model::class;
-            $exception = new NoChangesToRollbackException(
-                "Rollback to version {$targetVersion} produced an empty payload for model {$modelClass}.",
-            );
-
-            $this->logger->warning('rollback_noop', $this->logger->withException($exception, [
-                'subject_type'   => $model->getMorphClass(),
-                'subject_id'     => $model->getKey(),
-                'target_version' => $targetVersion,
-            ]));
-
-            throw $exception;
-        }
-
-        if ($this->shouldValidate($rules)) {
-            /** @var array<string, mixed> $validRules */
-            $validRules = (array) $rules;
-            Validator::make($payload, $validRules)->validate();
-        }
-
-        $fromVersionRaw = ModelVersion::query()
-            ->where('versionable_type', $model->getMorphClass())
-            ->where('versionable_id', $model->getKey())
-            ->max('version');
-
-        $fromVersion = is_numeric($fromVersionRaw) ? (int) $fromVersionRaw : 0;
+    /**
+     * @param array<string,mixed>|null $rules
+     * @param (Closure(Model, ModelVersion, array{digest:string,generation:string,high_water:int}, RollbackConfirmationPhase): (array<string,mixed>|null))|null $verify
+     */
+    private function execute(Model $model, int $targetVersion, ?array $rules, ?int $expectedCurrentVersion, ?Closure $verify = null): Model
+    {
+        $store = new VersionStore;
 
         try {
-            $result = MoonTrailObserver::withoutTracking(
-                fn (): array => DB::transaction(
-                    function () use ($model, $payload, $targetVersion, $fromVersion, $expectedCurrentVersion): array {
-                        $query = $model->newQuery();
+            $connection = $store->connection($model);
+            $result = $connection->transaction(function () use ($store, $connection, $model, $targetVersion, $rules, $expectedCurrentVersion, $verify): array {
+                $this->reserveWriter($connection);
+                $fresh = $this->lockedSubject($model);
+                $identity = VersionIdentity::for($fresh);
+                $ledger = $store->lockLedger($connection, $identity, true);
+                $query = $store->lockedQuery($connection, $identity, $ledger);
+                $version = (clone $query)->where('version', $targetVersion)->lockForUpdate()->first();
 
-                        if ($this->usesSoftDeletes($model)) {
-                            $query = $query->withoutGlobalScope(SoftDeletingScope::class);
+                if (! $version instanceof ModelVersion) {
+                    throw new ModelVersionNotFoundException('The version is unavailable.');
+                }
+
+                if ($expectedCurrentVersion !== null && ($ledger['high_water'] !== $expectedCurrentVersion || $fresh->getRawOriginal() !== $model->getRawOriginal())) {
+                    throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
+                }
+                $verify?->__invoke($fresh, $version, $ledger, RollbackConfirmationPhase::BeforeVeto);
+                $before = $fresh->getRawOriginal();
+                $targetBefore = $version->getRawOriginal();
+
+                $this->assertNotVetoed(new ModelRollingBack($fresh, $targetVersion, $version));
+
+                // A trusted veto listener may run SQL, change permission or mutate the supplied models.
+                // Reread the actual locked records; never restore a modified target or stale source.
+                $fresh = $this->lockedSubject($model);
+                $currentLedger = $store->lockLedger($connection, $identity, true);
+                $version = $store->lockedQuery($connection, $identity, $currentLedger)->where('version', $targetVersion)->lockForUpdate()->first();
+
+                if (! $version instanceof ModelVersion || (($verify instanceof Closure || $expectedCurrentVersion !== null) && $fresh->getRawOriginal() !== $before) || $version->getRawOriginal() !== $targetBefore || $currentLedger !== $ledger) {
+                    throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
+                }
+
+                if ($verify instanceof Closure) {
+                    $rules = $verify($fresh, $version, $ledger, RollbackConfirmationPhase::ResolveRules);
+                }
+                $payload = (new RollbackPayloadBuilder)->build($fresh, $version->snapshot);
+
+                if ($payload === []) {
+                    throw new NoChangesToRollbackException('No safe changes to restore.');
+                }
+                $this->validate($payload, $rules);
+
+                if ($verify instanceof Closure) {
+                    // Rule providers and validators are trusted but may have changed persisted state or permission.
+                    // Consume only after all such callbacks, while the same subject/ledger/target locks remain held.
+                    $fresh = $this->lockedSubject($model);
+                    $currentLedger = $store->lockLedger($connection, $identity, true);
+                    $version = $store->lockedQuery($connection, $identity, $currentLedger)->where('version', $targetVersion)->lockForUpdate()->first();
+
+                    if (! $version instanceof ModelVersion || $fresh->getRawOriginal() !== $before || $version->getRawOriginal() !== $targetBefore || $currentLedger !== $ledger) {
+                        throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
+                    }
+                    $verify($fresh, $version, $ledger, RollbackConfirmationPhase::Consume);
+                }
+                $rollbackVersion = MoonTrailObserver::withoutTrackingFor($fresh, function () use ($fresh, $payload, $targetVersion, $connection): ModelVersion {
+                    $fresh->fill($payload);
+                    $restoring = $this->usesSoftDeletes($fresh) && method_exists($fresh, 'trashed') && $fresh->trashed() && method_exists($fresh, 'restore');
+
+                    if (! ($restoring && method_exists($fresh, 'restore') ? $fresh->restore() : $fresh->save())) {
+                        throw new RollbackCancelledException('Saving the restored model was cancelled.');
+                    }
+
+                    if ($this->versionManager instanceof VersionManager) {
+                        $rollbackVersion = $this->versionManager->createRollbackVersion($fresh, $targetVersion);
+                    } else {
+                        $rollbackVersion = $this->versionManager->createVersion($fresh, ActivityEvent::RolledBack->value);
+
+                        if ($rollbackVersion->getConnection() !== $connection || ! $rollbackVersion->forceFill(['is_rollback' => true, 'rollback_to_version' => $targetVersion])->save()) {
+                            throw new RollbackCancelledException('Rollback version was cancelled.');
                         }
+                    }
 
-                        /** @var Model $freshModel */
-                        $freshModel = $query
-                            ->whereKey($model->getKey())
-                            ->lockForUpdate()
-                            ->firstOrFail();
+                    return $rollbackVersion;
+                });
+                CommittedEvent::dispatch($connection, new ModelRolledBack($fresh, $ledger['high_water'], $targetVersion, $rollbackVersion));
 
-                        if ($expectedCurrentVersion !== null) {
-                            $rawVersion = ModelVersion::query()
-                                ->where('versionable_type', $freshModel->getMorphClass())
-                                ->where('versionable_id', $freshModel->getKey())
-                                ->max('version');
-                            $currentVersion = is_numeric($rawVersion) ? (int) $rawVersion : 0;
+                return [$fresh, $rollbackVersion];
+            });
+        } catch (AuthorizationException|RollbackDeniedException) {
+            $this->deny();
+        } catch (ValidationException|ModelVersionNotFoundException|RollbackCancelledException|NoChangesToRollbackException|RollbackConflictException $e) {
+            $this->logger->warning('rollback_failed', $this->logger->withException($e));
 
-                            if ($currentVersion !== $expectedCurrentVersion) {
-                                throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
-                            }
-
-                            if ($freshModel->getRawOriginal('updated_at') !== $model->getRawOriginal('updated_at')) {
-                                throw new RollbackConflictException('The model changed after confirmation. Reload its history.');
-                            }
-                        }
-
-                        if (
-                            $this->usesSoftDeletes($freshModel)
-                            && $freshModel->getAttribute('deleted_at') !== null
-                            && is_callable([$freshModel, 'restore'])
-                        ) {
-                            call_user_func([$freshModel, 'restore']);
-                        }
-
-                        $freshModel->fill($payload);
-
-                        if (! $freshModel->save()) {
-                            throw new RollbackCancelledException('Saving the restored model was cancelled.');
-                        }
-
-                        $rollbackVersion = $this->versionManager->createVersion(
-                            model: $freshModel,
-                            event: ActivityEvent::RolledBack->value,
-                        );
-
-                        $rollbackVersion->forceFill([
-                            'is_rollback'         => true,
-                            'rollback_to_version' => $targetVersion,
-                        ])->save();
-
-                        return [$freshModel, $fromVersion, $targetVersion, $rollbackVersion];
-                    },
-                ),
-            );
-        } catch (ValidationException|ModelVersionNotFoundException|RollbackCancelledException $e) {
-            $this->logger->warning('rollback_failed', $this->logger->withException($e, [
-                'subject_type'   => $model->getMorphClass(),
-                'subject_id'     => $model->getKey(),
-                'target_version' => $targetVersion,
-            ]));
-
-            // Let domain exceptions propagate as-is.
-            throw $e;
+            throw match (true) {
+                $e instanceof ValidationException           => ValidationException::withMessages(['rollback' => (string) __('moontrail::ui.rollback_error_validation')]),
+                $e instanceof NoChangesToRollbackException  => new NoChangesToRollbackException('No safe changes to restore.'),
+                $e instanceof RollbackCancelledException    => new RollbackCancelledException('Rollback was cancelled.'),
+                $e instanceof ModelVersionNotFoundException => new ModelVersionNotFoundException('The version is unavailable.'),
+                default                                     => RollbackConflictClassifier::classify($e),
+            };
         } catch (Throwable $e) {
-            $this->logger->error('rollback_conflict', $this->logger->withException($e, [
-                'subject_type'   => $model->getMorphClass(),
-                'subject_id'     => $model->getKey(),
-                'target_version' => $targetVersion,
-            ]));
+            $this->logger->error('rollback_conflict', $this->logger->withException($e));
 
             throw RollbackConflictClassifier::classify($e);
         }
 
-        /** @var array{0: Model, 1: int, 2: int, 3: ModelVersion} $result */
-        [$freshModel, $from, $to, $rollbackVersion] = $result;
-
-        // Post-event dispatched after transaction commit.
-        event(new ModelRolledBack(
-            model: $freshModel,
-            fromVersion: $from,
-            toVersion: $to,
-            newVersion: $rollbackVersion,
-        ));
-
-        $this->logger->info('rollback_success', [
-            'subject_type'        => $freshModel->getMorphClass(),
-            'subject_id'          => $freshModel->getKey(),
-            'from_version'        => $from,
-            'target_version'      => $to,
-            'new_version'         => $rollbackVersion->version,
-            'rollback_to_version' => $rollbackVersion->rollback_to_version,
-        ]);
-
-        return $freshModel;
+        return $result[0];
     }
 
-    /**
-     * @param array<string, mixed> $snapshot
-     * @return array<string, mixed>
-     */
-    private function filterSnapshot(Model $model, array $snapshot): array
+    private function deny(): never
     {
-        $fillable = $model->getFillable();
+        throw new AuthorizationException('Rollback is denied.');
+    }
 
-        if ($fillable === []) {
-            return [];
+    /** All synchronous veto listeners run until one explicitly returns false. */
+    private function assertNotVetoed(ModelRollingBack $event): void
+    {
+        foreach (Event::getListeners(ModelRollingBack::class) as $listener) {
+            if ($listener(ModelRollingBack::class, [$event]) === false) {
+                throw new RollbackCancelledException('Rollback was cancelled.');
+            }
         }
-
-        return array_intersect_key($snapshot, array_flip($fillable));
     }
 
     /**
-     * @param array<string, mixed>|null $rules
+     * @param array<string,mixed> $payload
+     * @param array<string,mixed>|null $rules
      */
-    private function shouldValidate(?array $rules): bool
+    private function validate(array $payload, ?array $rules): void
     {
         $mode = MoonTrailConfig::rollbackValidation();
 
-        if ($mode === 'none') {
-            return false;
+        if ($mode === 'required' && ($rules === null || $rules === [])) {
+            throw ValidationException::withMessages(['rollback' => (string) __('moontrail::ui.rollback_error_validation')]);
         }
 
-        if ($mode === 'required') {
-            // Always validate, even with empty rules (validation will pass with empty rules)
-            return true;
+        if ($mode !== 'none' && $rules !== null && $rules !== []) {
+            Validator::make($payload, $rules)->validate();
         }
-
-        // if_rules_provided: validate only when rules are provided
-        return is_array($rules) && $rules !== [];
     }
 
-    private function usesSoftDeletes(Model|string $model): bool
+    private function usesSoftDeletes(Model $model): bool
     {
-        $className = is_string($model) ? $model : $model::class;
-
-        return in_array(SoftDeletes::class, class_uses_recursive($className), true);
+        return in_array(SoftDeletes::class, class_uses_recursive($model::class), true);
     }
 }

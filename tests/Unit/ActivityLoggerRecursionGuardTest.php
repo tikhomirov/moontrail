@@ -7,6 +7,7 @@ use MoonShine\MoonTrail\Contracts\ActivityQueryContract;
 
 it('throws clear exception when custom logger is not manually bound', function (): void {
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
 
     app()->forgetInstance(ActivityLoggerContract::class);
 
@@ -16,6 +17,7 @@ it('throws clear exception when custom logger is not manually bound', function (
 
 it('throws clear exception when custom query is not manually bound', function (): void {
     config()->set('moontrail.activity_logger', 'custom');
+    restartMoonTrailRuntimeFixture();
 
     app()->forgetInstance(ActivityQueryContract::class);
 

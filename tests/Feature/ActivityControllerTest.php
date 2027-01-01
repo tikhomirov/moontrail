@@ -9,6 +9,10 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestAdmin;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPost;
 use Spatie\Activitylog\Models\Activity;
 
+beforeEach(function (): void {
+    $this->actingAsRecordViewer();
+});
+
 it('returns diff html for activity record when authenticated', function (): void {
     $post = TestPost::query()->create([
         'name' => 'Old',
@@ -41,7 +45,7 @@ it('returns diff html for activity record when authenticated', function (): void
         ->assertJsonPath('event', $activity->event);
 });
 
-it('returns 403 when diff is requested and policy denies view', function (): void {
+it('hides diff when policy denies view', function (): void {
     Gate::policy(TestPost::class, DenyRollbackPolicy::class);
 
     $post = TestPost::query()->create([
@@ -65,7 +69,7 @@ it('returns 403 when diff is requested and policy denies view', function (): voi
     $this->actingAs($admin, MoonShineAuth::getGuardName())
         ->withoutMiddleware()
         ->get(route('moonshine.moontrail.diff', ['activity' => $activity->id]))
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 it('returns 404 for missing activity diff endpoint', function (): void {
@@ -81,6 +85,7 @@ it('returns 404 for missing activity diff endpoint', function (): void {
 });
 
 it('redirects guest to login on diff route with middleware enabled', function (): void {
+    auth(MoonShineAuth::getGuardName())->logout();
     $post = TestPost::query()->create([
         'name' => 'Old',
         'body' => 'Body',

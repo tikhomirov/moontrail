@@ -1,0 +1,4 @@
+# Solely a dedicated extension of the approved official-derived DB test image.
+ARG PHP_DB_BASE
+FROM ${PHP_DB_BASE}
+RUN pecl install redis-6.2.0 && docker-php-ext-enable redis

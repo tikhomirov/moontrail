@@ -6,112 +6,264 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CI_TOOLS: tests/integration/consumer/ci
+
 jobs:
-  quality:
-    name: Quality (PHP 8.4)
-    runs-on: ubuntu-latest
+  build:
+    name: Immutable dist build (single trusted source)
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-
+    outputs:
+      sha: ${{ steps.dist.outputs.sha }}
+      sha256: ${{ steps.dist.outputs.sha256 }}
+      manifest_sha256: ${{ steps.dist.outputs.manifest_sha256 }}
+      old_sha: ${{ steps.dist.outputs.old_sha }}
+      old_sha256: ${{ steps.dist.outputs.old_sha256 }}
+      old_manifest_sha256: ${{ steps.dist.outputs.old_manifest_sha256 }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          php-version: '8.4'
-          extensions: mbstring, xml, ctype, json, curl, pdo_sqlite, bcmath
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Artifact gate negative and completeness tests
+        run: python3 -m unittest discover -s tests/integration/consumer -p 'test_*.py'
+      - name: Build exact candidate and historical release
+        id: dist
+        run: python3 "$CI_TOOLS/build-artifacts.py" "$GITHUB_SHA" "$RUNNER_TEMP/dist" --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          path: ~/.composer/cache/files
-          key: ${{ runner.os }}-composer-quality-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-quality-
+          name: moontrail-immutable-dist
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Install dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: Run Rector (dry-run)
-        run: composer refactor:test
-
-      - name: Run Pint (style check)
-        run: composer lint:test
-
-      - name: Run PHPStan (type coverage)
-        run: composer test:types
+  quality:
+    name: Locked source quality (physical PHP 8.4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build frozen PHP/Composer fixture
+        run: python3 "$CI_TOOLS/build-images.py" quality "$RUNNER_TEMP/runtime"
+      - name: Validate, install exact dev lock and run full Composer CI offline
+        run: |
+          source "$RUNNER_TEMP/runtime/runtime.env"
+          python3 "$CI_TOOLS/run-dev.py" quality "$RUNNER_TEMP/quality" --sha "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: source-quality
+          path: |
+            ${{ runner.temp }}/quality/result.json
+            ${{ runner.temp }}/quality/dev.lock
+            ${{ runner.temp }}/runtime/runtime-images.json
+          if-no-files-found: warn
+          retention-days: 7
 
   tests:
-    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }} - MoonShine ${{ matrix.moonshine }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    name: Source Pest PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / MoonShine ${{ matrix.moonshine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.3', '8.4']
-        laravel: ['11.*', '12.*', '13.*']
-        moonshine: ['^4.8']
         include:
-          - laravel: '11.*'
-            testbench: '^9.0'
-          - laravel: '12.*'
-            testbench: '^10.0'
-          - laravel: '13.*'
-            testbench: '^11.0'
-          - php: '8.4'
-            laravel: '12.*'
-            testbench: '^10.0'
-            moonshine: '5.x-dev'
-          - php: '8.4'
-            laravel: '13.*'
-            testbench: '^11.0'
-            moonshine: '5.x-dev'
-        exclude:
-          - php: '8.2'
-            laravel: '13.*'
-
+          - {php: '8.2', laravel: '11.57.2', testbench: '^9.0', moonshine: '4.21.1'}
+          - {php: '8.3', laravel: '11.57.2', testbench: '^9.0', moonshine: '4.21.1'}
+          - {php: '8.4', laravel: '11.57.2', testbench: '^9.0', moonshine: '4.21.1'}
+          - {php: '8.2', laravel: '12.78.0', testbench: '^10.0', moonshine: '4.21.1'}
+          - {php: '8.3', laravel: '12.78.0', testbench: '^10.0', moonshine: '4.21.1'}
+          - {php: '8.4', laravel: '12.78.0', testbench: '^10.0', moonshine: '4.21.1'}
+          - {php: '8.3', laravel: '13.50.0', testbench: '^11.0', moonshine: '4.21.1'}
+          - {php: '8.4', laravel: '13.50.0', testbench: '^11.0', moonshine: '4.21.1'}
+          - {php: '8.4', laravel: '12.78.0', testbench: '^10.0', moonshine: '5.0.0'}
+          - {php: '8.4', laravel: '12.78.0', testbench: '^10.0', moonshine: '5.1.0'}
+          - {php: '8.4', laravel: '13.50.0', testbench: '^11.0', moonshine: '5.0.0'}
+          - {php: '8.4', laravel: '13.50.0', testbench: '^11.0', moonshine: '5.1.0'}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          php-version: ${{ matrix.php }}
-          extensions: mbstring, xml, ctype, json, curl, pdo_sqlite, bcmath
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.composer/cache/files
-          key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.moonshine }}-${{ hashFiles('composer.json') }}
-          restore-keys: |
-            ${{ runner.os }}-composer-${{ matrix.php }}-${{ matrix.laravel }}-
-            ${{ runner.os }}-composer-${{ matrix.php }}-
-
-      - name: Configure Composer allow-plugins
-        run: composer config --no-interaction allow-plugins.pestphp/pest-plugin true
-
-      - name: Install dependencies
+          persist-credentials: false
+      - name: Build exact physical PHP fixture
+        run: python3 "$CI_TOOLS/build-images.py" dev "$RUNNER_TEMP/runtime" --php '${{ matrix.php }}'
+      - name: Solve stable source test dependencies and run Pest offline
         run: |
-          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" "moonshine/moonshine:${{ matrix.moonshine }}" --no-interaction --no-update
-          # Laravel 11 is EOL: Packagist flags every 11.* release with security
-          # advisories, so Composer 2.9+ would refuse the install. Support stays
-          # in composer.json; --no-blocking is only used for the 11.* matrix jobs.
-          if [[ "${{ matrix.laravel }}" == 11.* ]]; then
-            composer update --prefer-dist --no-interaction --no-progress --no-blocking
-          else
-            composer update --prefer-dist --no-interaction --no-progress
-          fi
+          source "$RUNNER_TEMP/runtime/runtime.env"
+          python3 "$CI_TOOLS/run-dev.py" tests "$RUNNER_TEMP/tests" --sha "$GITHUB_SHA" --php '${{ matrix.php }}' --laravel '${{ matrix.laravel }}' --moonshine '${{ matrix.moonshine }}' --testbench '${{ matrix.testbench }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: source-pest-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.moonshine }}
+          path: |
+            ${{ runner.temp }}/tests/result.json
+            ${{ runner.temp }}/tests/dev.lock
+            ${{ runner.temp }}/runtime/runtime-images.json
+          if-no-files-found: warn
+          retention-days: 7
 
-      - name: Run Pest tests
-        run: composer test
+  runtime-contract:
+    name: Runtime source contract (${{ matrix.label }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: 'Laravel 11 EOL compatibility Brick 0.9', php: '8.2', laravel: '11.*', brick: '0.9.3'}
+          - {label: 'Laravel 12 Brick 0.11', php: '8.2', laravel: '12.*', brick: '^0.11'}
+          - {label: 'Laravel 13 Brick 0.14', php: '8.3', laravel: '13.*', brick: '0.14.2'}
+          - {label: 'Package only default solver', php: '8.4', laravel: 'auto', brick: 'auto'}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build exact physical PHP fixture
+        run: python3 "$CI_TOOLS/build-images.py" dev "$RUNNER_TEMP/runtime" --php '${{ matrix.php }}'
+      - name: Original runtime-only source contract (not dist acceptance)
+        run: |
+          source "$RUNNER_TEMP/runtime/runtime.env"
+          python3 "$CI_TOOLS/run-dev.py" runtime-contract "$RUNNER_TEMP/contract" --sha "$GITHUB_SHA" --php '${{ matrix.php }}' --laravel '${{ matrix.laravel }}' --brick '${{ matrix.brick }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: runtime-contract-${{ matrix.php }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/contract/result.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  source-probes:
+    name: Physical source DB and Redis wrappers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build pinned PHP8.4/PDO/Redis test-only image
+        run: python3 "$CI_TOOLS/build-images.py" source "$RUNNER_TEMP/runtime"
+      - name: Install exact dev lock and exercise all original wrappers
+        run: |
+          source "$RUNNER_TEMP/runtime/runtime.env"
+          python3 "$CI_TOOLS/run-dev.py" source "$RUNNER_TEMP/source" --sha "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: source-physical-probes
+          path: |
+            ${{ runner.temp }}/source/result.json
+            ${{ runner.temp }}/source/dev.lock
+            ${{ runner.temp }}/runtime/runtime-images.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  consumers:
+    name: Required installed dist / ${{ matrix.suite }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [compatibility, browser, upgrade, roundtrip]
+    env:
+      PIN_SHA: ${{ needs.build.outputs.sha }}
+      PIN_ZIP: ${{ needs.build.outputs.sha256 }}
+      PIN_MANIFEST: ${{ needs.build.outputs.manifest_sha256 }}
+      PIN_OLD_SHA: ${{ needs.build.outputs.old_sha }}
+      PIN_OLD_ZIP: ${{ needs.build.outputs.old_sha256 }}
+      PIN_OLD_MANIFEST: ${{ needs.build.outputs.old_manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: moontrail-immutable-dist
+          path: ${{ runner.temp }}/dist
+      - name: Verify externally pinned exact dist before any consumer install
+        run: |
+          test "$PIN_SHA" = "$GITHUB_SHA"
+          python3 tests/integration/consumer/artifact_gate.py "$RUNNER_TEMP/dist/candidate" --sha "$PIN_SHA" --sha256 "$PIN_ZIP" --manifest-sha256 "$PIN_MANIFEST"
+          python3 tests/integration/consumer/artifact_gate.py "$RUNNER_TEMP/dist/legacy" --legacy --sha "$PIN_OLD_SHA" --sha256 "$PIN_OLD_ZIP" --manifest-sha256 "$PIN_OLD_MANIFEST"
+      - name: Build portable exact runtime fixtures
+        run: python3 "$CI_TOOLS/build-images.py" '${{ matrix.suite }}' "$RUNNER_TEMP/runtime"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: matrix.suite == 'browser'
+        with:
+          node-version: '22.22.1'
+      - name: Prepare pinned Chrome and browser dependencies
+        if: matrix.suite == 'browser'
+        run: python3 "$CI_TOOLS/prepare-browser.py" "$RUNNER_TEMP/browser"
+      - name: Run complete required matrix (no source fallback)
+        run: |
+          source "$RUNNER_TEMP/runtime/runtime.env"
+          if [ '${{ matrix.suite }}' = browser ]; then source "$RUNNER_TEMP/browser/browser.env"; fi
+          python3 "$CI_TOOLS/run-suite.py" '${{ matrix.suite }}' "$RUNNER_TEMP/dist" "$RUNNER_TEMP/raw-evidence" --sha "$PIN_SHA" --sha256 "$PIN_ZIP" --manifest-sha256 "$PIN_MANIFEST" --old-sha "$PIN_OLD_SHA" --old-sha256 "$PIN_OLD_ZIP" --old-manifest-sha256 "$PIN_OLD_MANIFEST" --jobs 2
+      - name: Export only bounded sanitized fixture evidence
+        if: always()
+        run: |
+          python3 "$CI_TOOLS/evidence.py" export "$RUNNER_TEMP/raw-evidence" --suite '${{ matrix.suite }}' --output "$RUNNER_TEMP/evidence" --runtime "$RUNNER_TEMP/runtime/runtime-images.json" --browser-runtime "$RUNNER_TEMP/browser/browser-runtime.json" --sha "$PIN_SHA" --sha256 "$PIN_ZIP" --manifest-sha256 "$PIN_MANIFEST" --old-sha "$PIN_OLD_SHA" --old-sha256 "$PIN_OLD_ZIP" --old-manifest-sha256 "$PIN_OLD_MANIFEST"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: q1-evidence-${{ matrix.suite }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
+
+  required-gate:
+    name: Required exact CI acceptance gate
+    if: always()
+    needs: [build, quality, tests, runtime-contract, source-probes, consumers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PIN_SHA: ${{ needs.build.outputs.sha }}
+      PIN_ZIP: ${{ needs.build.outputs.sha256 }}
+      PIN_MANIFEST: ${{ needs.build.outputs.manifest_sha256 }}
+      PIN_OLD_SHA: ${{ needs.build.outputs.old_sha }}
+      PIN_OLD_ZIP: ${{ needs.build.outputs.old_sha256 }}
+      PIN_OLD_MANIFEST: ${{ needs.build.outputs.old_manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: q1-evidence-compatibility, path: '${{ runner.temp }}/aggregate/compatibility'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: q1-evidence-browser, path: '${{ runner.temp }}/aggregate/browser'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: q1-evidence-upgrade, path: '${{ runner.temp }}/aggregate/upgrade'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: q1-evidence-roundtrip, path: '${{ runner.temp }}/aggregate/roundtrip'}
+      - name: Verify exact complete 42 / 18 / 6 / 7 matrix and independent gates
+        if: always()
+        env:
+          BUILD: ${{ needs.build.result }}
+          QUALITY: ${{ needs.quality.result }}
+          TESTS: ${{ needs.tests.result }}
+          CONTRACT: ${{ needs.runtime-contract.result }}
+          SOURCE: ${{ needs.source-probes.result }}
+          CONSUMERS: ${{ needs.consumers.result }}
+        run: |
+          test "$PIN_SHA" = "$GITHUB_SHA"
+          python3 "$CI_TOOLS/evidence.py" aggregate "$RUNNER_TEMP/aggregate" --output "$RUNNER_TEMP/acceptance.json" --sha "$PIN_SHA" --sha256 "$PIN_ZIP" --manifest-sha256 "$PIN_MANIFEST" --old-sha "$PIN_OLD_SHA" --old-sha256 "$PIN_OLD_ZIP" --old-manifest-sha256 "$PIN_OLD_MANIFEST"
+          for result in "$BUILD" "$QUALITY" "$TESTS" "$CONTRACT" "$SOURCE" "$CONSUMERS"; do test "$result" = success; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: exact-acceptance-summary
+          path: ${{ runner.temp }}/acceptance.json
+          if-no-files-found: warn
+          retention-days: 7

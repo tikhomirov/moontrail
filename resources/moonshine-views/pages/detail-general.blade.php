@@ -20,7 +20,7 @@
         @endif
         <div class="flex items-center gap-4 py-2.5 border-b border-gray-50 dark:border-gray-700/40">
             <span class="ms-al-row-label w-28 shrink-0 text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wide">{{ __('moontrail::ui.field_event') }}</span>
-            <span class="text-sm">@include('moontrail::components.event-badge', ['activity' => $activity])</span>
+            <span class="text-sm">@include('moontrail::components.event-badge', ['eventValue' => $event])</span>
         </div>
         <div class="ms-al-row flex items-start gap-4 py-2.5 border-b border-gray-50 dark:border-gray-700/40 last:border-0">
             <span class="ms-al-row-label w-28 shrink-0 text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wide pt-0.5">{{ __('moontrail::ui.field_description') }}</span>

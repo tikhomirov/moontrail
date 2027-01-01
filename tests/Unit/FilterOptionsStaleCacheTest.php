@@ -51,7 +51,7 @@ beforeEach(function (): void {
     Cache::flush();
 });
 
-it('serves seeded distinct values through the coordinated cache path', function (): void {
+it('ignores legacy unscoped distinct cache keys for a custom query', function (): void {
     config()->set('moontrail.filter_options.strategy', 'database_distinct');
     config()->set('moontrail.filter_options.cache.enabled', true);
     config()->set('moontrail.filter_options.cache.ttl', 600);
@@ -70,8 +70,8 @@ it('serves seeded distinct values through the coordinated cache path', function 
 
     $options = app(ActivityLogFilterOptions::class);
 
-    expect($options->logNames())->toBe(['seeded' => 'seeded'])
-        ->and($query->distinctCalls)->toBe(0);
+    expect($options->logNames())->toBe(['alpha' => 'alpha', 'beta' => 'beta'])
+        ->and($query->distinctCalls)->toBe(1);
 });
 
 it('computes the full miss once and keeps the fresh window silent', function (): void {
@@ -96,7 +96,7 @@ it('computes the full miss once and keeps the fresh window silent', function ():
     expect($calls)->toBe(1);
 });
 
-it('returns a cache-seeded value under coordination without recomputing', function (): void {
+it('ignores a legacy bare cache value rather than treating it as a valid envelope', function (): void {
     $calls = 0;
     $key = 'moontrail:test:seeded';
 
@@ -109,8 +109,8 @@ it('returns a cache-seeded value under coordination without recomputing', functi
         return ['computed'];
     });
 
-    expect($value)->toBe(['seeded'])
-        ->and($calls)->toBe(0);
+    expect($value)->toBe(['computed'])
+        ->and($calls)->toBe(1);
 });
 
 it('reads filter stale ttl from config with the default', function (): void {
@@ -121,12 +121,12 @@ it('reads filter stale ttl from config with the default', function (): void {
     expect(MoonTrailConfig::filterCacheStaleTtl())->toBe(86400);
 });
 
-it('caches the distinct probe so it does not run on every call', function (): void {
+it('does not keep a shared distinct probe for untrusted in-memory storage', function (): void {
     Cache::flush();
 
     $databaseQuery = new DatabaseActivityQuery;
     $table = (new MoonTrailActivity)->getTable();
     $databaseQuery->distinctValues('log_name');
 
-    expect(Cache::get('moontrail:distinct-probe:' . md5($table)))->toBeInt();
+    expect(Cache::get('moontrail:distinct-probe:' . md5($table)))->toBeNull();
 });

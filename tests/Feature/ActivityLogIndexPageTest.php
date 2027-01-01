@@ -18,6 +18,8 @@ use MoonShine\UI\Components\Layout\Div;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
+    $this->allowDiscoveryFixtures();
+    $this->actingAsRecordViewer();
     View::replaceNamespace('moontrail', __DIR__ . '/../../resources/views');
 });
 
@@ -59,9 +61,11 @@ it('renderKpiBlock contains five kpi card modifiers', function (): void {
 });
 
 it('renderKpiBlock counts activity records correctly', function (): void {
-    // Insert 3 'created' events
+    $post = TestPost::query()->create(['name' => 'Authorized KPI subject']);
+
+    // Insert 3 authorized 'created' events
     foreach (range(1, 3) as $_) {
-        $a = activity()->causedByAnonymous()->log('c');
+        $a = activity()->performedOn($post)->causedByAnonymous()->log('c');
         $a->update(['event' => 'created']);
     }
 

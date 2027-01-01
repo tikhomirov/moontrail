@@ -8,6 +8,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use MoonShine\MoonTrail\Support\RecordAuthorizationResolver;
 
 final class ActivityTimelineModal extends Component
 {
@@ -19,14 +20,16 @@ final class ActivityTimelineModal extends Component
     #[Locked]
     public int|string|null $modelId = null;
 
+    #[Locked]
     public ?string $title = null;
 
     #[On('open-moontrail-timeline')]
     public function open(string $modelClass, int|string $modelId, ?string $title = null): void
     {
-        $this->modelClass = $modelClass;
+        $subject = app(RecordAuthorizationResolver::class)->subject($modelClass, $modelId);
+        $this->modelClass = $subject->getMorphClass();
         $this->modelId = $modelId;
-        $this->title = $title;
+        $this->title = class_basename($subject->getMorphClass()) . ' #' . $modelId;
         $this->isOpen = true;
     }
 

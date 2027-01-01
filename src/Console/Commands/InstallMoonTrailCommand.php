@@ -6,7 +6,8 @@ namespace MoonShine\MoonTrail\Console\Commands;
 
 use Illuminate\Console\Command;
 use Livewire\Livewire;
-use MoonShine\Laravel\MoonShineAuth;
+use MoonShine\MoonTrail\Support\MigrationPaths;
+use MoonShine\MoonTrail\Support\MoonShineUiSupport;
 use Spatie\Activitylog\Models\Activity;
 
 final class InstallMoonTrailCommand extends Command
@@ -26,8 +27,8 @@ final class InstallMoonTrailCommand extends Command
             return self::FAILURE;
         }
 
-        if ($ui === 'moonshine' && ! class_exists(MoonShineAuth::class)) {
-            $this->error('Install moonshine/moonshine before choosing MoonShine UI.');
+        if ($ui === 'moonshine' && ! app(MoonShineUiSupport::class)->available()) {
+            $this->error(MoonShineUiSupport::REQUIREMENT_MESSAGE);
 
             return self::FAILURE;
         }
@@ -62,25 +63,23 @@ final class InstallMoonTrailCommand extends Command
             $this->info('Published config/moontrail.php.');
         }
 
-        $migrations = ['2024_01_01_000001_create_model_versions_table.php'];
-
-        if ($logger === 'database') {
-            $migrations[] = '2024_01_01_000002_create_moontrail_activity_log_table.php';
-            $migrations[] = '2026_03_22_000003_align_moontrail_activity_log_schema.php';
-            $migrations[] = '2026_03_22_000004_optimize_moontrail_activity_log_indexes.php';
-        }
+        $migrations = $logger === 'database' ? [...MigrationPaths::core(), ...MigrationPaths::native()] : MigrationPaths::core();
 
         foreach ($migrations as $migration) {
             $destination = database_path('migrations/' . $migration);
 
             if (! file_exists($destination)) {
-                copy(__DIR__ . '/../../../database/migrations/' . $migration, $destination);
+                copy(MigrationPaths::path($migration), $destination);
                 $this->info("Published {$migration}.");
             }
         }
 
         $this->components->info('No migrations were run and no application code was changed.');
         $this->line('Next: configure the model policy, add HasMoonTrail to selected models, embed the selected UI, then run migrations in a safe deployment step.');
+
+        if ($logger === 'spatie') {
+            $this->line('Install and migrate the stock Spatie activity table, then run moontrail:prepare-activity --logger=spatie on its actual connection before logging.');
+        }
 
         return self::SUCCESS;
     }

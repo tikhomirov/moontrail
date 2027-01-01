@@ -11,6 +11,10 @@ use MoonShine\MoonTrail\Tests\Fixtures\TestPostResource;
 use MoonShine\MoonTrail\Tests\Fixtures\TestPostWithActivityTrait;
 use MoonShine\MoonTrail\Tests\Fixtures\TestTabPostResource;
 
+beforeEach(function (): void {
+    $this->actingAsRecordViewer();
+});
+
 it('renders ActivityTab component with default and customized settings', function (): void {
     $post = TestPost::query()->create(['name' => 'Tab Post']);
     $resource = app(TestPostResource::class);

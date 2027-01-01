@@ -13,8 +13,12 @@ Route::prefix(config('moonshine.prefix', 'admin') . '/moontrail')
         config('moonshine.auth.middleware', []),
     ))
     ->group(static function (): void {
+        Route::post('/rollback/preview', [RollbackController::class, 'preview'])->name('rollback.preview');
+
         Route::post('/rollback', RollbackController::class)
             ->name('rollback');
+
+        Route::get('/versions/{version}/diff', [ActivityController::class, 'versionDiff'])->whereNumber('version')->name('version.diff');
 
         Route::get('/{activity}/diff', [ActivityController::class, 'diff'])
             ->whereNumber('activity')
