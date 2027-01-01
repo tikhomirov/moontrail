@@ -10,6 +10,8 @@
 
 ### Security and compatibility
 
+- Preserve host Eloquent custom activity retention (including soft deletes and unfiltered age pruning on custom physical schemas). Reject invalid explicit retention days before either owned or custom records can be pruned.
+
 - Verify concrete eager version and inverse subject relationships; reject unprovable correlated SQL explicitly. Select the newest verified version before filtering, preserve host scopes, and age-prune known retired payloads without releasing durable identity or claims.
 
 - Default-deny record authorization with exact isolated origin, guard and subject policy; separately scoped discovery, isolated activity permissions and explicit unavailable mixed-log version history.

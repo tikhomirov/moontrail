@@ -46,7 +46,7 @@ final class PruneMoonTrailCommand extends Command
         $activityOnly = (bool) $this->option('activity-only');
         $this->validateFlags($versionsOnly, $activityOnly);
 
-        $cutoff = now()->subDays($days);
+        $cutoff = $this->resolveCutoff($days);
         $modelScope = is_string($modelClass) ? $modelClass : null;
         $versionsDeleted = 0;
         $activitiesDeleted = 0;
@@ -164,14 +164,40 @@ final class PruneMoonTrailCommand extends Command
 
     private function resolveDays(): int
     {
-        $rawDays = $this->option('days');
-        $configuredDays = MoonTrailConfig::pruningDays();
-        $value = is_numeric($rawDays) ? (int) $rawDays : $configuredDays;
-
-        if ($value <= 0) {
-            throw new RuntimeException('moontrail:prune option --days must be a positive integer (> 0).');
+        if (! $this->input->hasParameterOption('--days')) {
+            return MoonTrailConfig::pruningDays();
         }
 
-        return $value;
+        $rawDays = $this->option('days');
+        if (is_int($rawDays) && $rawDays > 0) {
+            return $rawDays;
+        }
+
+        if (is_string($rawDays) && ctype_digit($rawDays)) {
+            $digits = ltrim($rawDays, '0');
+            $maximum = (string) PHP_INT_MAX;
+
+            if ($digits !== '' && (strlen($digits) < strlen($maximum)
+                || (strlen($digits) === strlen($maximum) && strcmp($digits, $maximum) <= 0))) {
+                return (int) $digits;
+            }
+        }
+
+        throw new RuntimeException('moontrail:prune option --days must be a positive integer (> 0).');
+    }
+
+    private function resolveCutoff(int $days): DateTimeInterface
+    {
+        $now = now();
+        $year = (int) $now->format('Y');
+        // MySQL DATETIME defines the lowest portable calendar date for the supported stores.
+        $earliest = $now->copy()->setDate(1000, 1, 1)->startOfDay();
+        $maximum = $earliest->diff($now->copy()->startOfDay())->days;
+
+        if ($year < 1000 || $year > 9999 || $days <= 0 || ! is_int($maximum) || $days > $maximum) {
+            throw new RuntimeException('moontrail:prune option --days exceeds the supported cutoff date range (1000–9999).');
+        }
+
+        return $now->subDays($days);
     }
 }
