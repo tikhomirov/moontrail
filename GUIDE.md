@@ -286,15 +286,16 @@ Breaking behavior changes to account for:
 
 Physical PHP versions: 8.2.37, 8.3.38, 8.4.29. Tested Laravel 11.57.2 (legacy/EOL only), 12.78.0, 13.50.0 (PHP 8.3+); Livewire 3.8.15; MoonShine 4.18.2 and 4.21.1; MoonShine 5.0.0 and 5.1.0 on PHP 8.4 with Laravel 12/13 and also Laravel 11 (legacy/EOL test only); stock Spatie 4.12.3. These are tested points, not every Cartesian combination. MoonShine 4.8 was security-blocked; Laravel 13 with PHP 8.2 is upstream incompatible.
 
-| Gate | Results before final documentation changes |
+| Gate | Accepted PR #5 results |
 |---|---|
 | Actual no-dev ZIP installation | 38 PASS, 3 security exclusions, 1 upstream incompatibility |
 | Browser/server authorization | 18 lanes, 36 cold/cached phases |
 | Upgrade from 1.3.2 and recovery | 6 lanes native/stock Spatie × SQLite 3.40.1, MySQL 8.0.46, PostgreSQL 19.0 |
 | Fresh installed roundtrip | 7 lanes, including PostgreSQL+Redis 7.4.12 (PhpRedis 6.2.0) |
-| Source | 565 tests, 2276 assertions, 12 additional stable development environments |
+| Source | 614 tests, 2497 assertions on the locked quality lane; 12 additional stable development environments |
+| Hosted CI | 24/24 jobs successful, including the required exact acceptance gate |
 
-Physical DB lanes used PHP 8.3.38 (native Laravel 12.78.0, stock Spatie Laravel 13.50.0). These results describe one previously accepted candidate, not a CVE-free or production-ready claim; the final documentation archive requires a separate gate. Hosted GitHub CI has not run. Laravel 11 is EOL and not recommended for production.
+Physical DB lanes used PHP 8.3.38 (native Laravel 12.78.0, stock Spatie Laravel 13.50.0). [PR #5](https://github.com/tikhomirov/moontrail/pull/5), accepted candidate `8f8daa12961ccc360c46a8befad01e6f28acddaa`, passed independent Astra High review and [hosted GitHub CI](https://github.com/tikhomirov/moontrail/actions/runs/53064101426). Across the installed acceptance cohort: 69 actual successful scenarios, 3 security exclusions and 1 upstream incompatibility; exclusions are not passes. These results apply to the pinned accepted candidate and tested points only, not a guarantee of CVE-free behavior or readiness of every host configuration. No customer production deployment is claimed. Laravel 11 is EOL and not recommended for production.
 
 ### Host Frontend Requirements (Important)
 

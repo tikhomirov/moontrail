@@ -1,6 +1,6 @@
 # Security, identity, versioning and maintenance contract
 
-This documents the unreleased stabilization candidate. Sections are grouped by the implementation stages S1, V1 and C1; final release acceptance remains separate. See [upgrade and recovery](upgrade.md).
+This documents the 1.4.0 stabilization release. Sections are grouped by the implementation stages S1, V1 and C1; measured release acceptance is documented in [the reference guide](../GUIDE.md#verified-candidate-compatibility). See [upgrade and recovery](upgrade.md).
 
 ## Explicit origin prerequisite
 
