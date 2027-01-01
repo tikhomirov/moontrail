@@ -12,7 +12,9 @@ use MoonShine\MoonTrail\Contracts\ModelBackedActivityQueryContract;
 use MoonShine\MoonTrail\Contracts\ModelBackedActivityRecordContract;
 use MoonShine\MoonTrail\Support\ActivityLogFilterData;
 use MoonShine\MoonTrail\Support\ActivityLogQuery;
+use MoonShine\MoonTrail\Tests\Fixtures\TestAlternateCustomActivity;
 use MoonShine\MoonTrail\Tests\Fixtures\TestCustomActivity;
+use MoonShine\MoonTrail\Tests\Fixtures\TestSoftDeletedCustomActivity;
 
 beforeEach(function (): void {
     Schema::dropIfExists('custom_activity_logs');
@@ -27,6 +29,7 @@ beforeEach(function (): void {
         $table->unsignedBigInteger('causer_id')->nullable();
         $table->text('description')->nullable();
         $table->timestamp('created_at')->nullable();
+        $table->softDeletes();
     });
 
     config()->set('moontrail.activity_logger', 'custom');
@@ -37,6 +40,8 @@ beforeEach(function (): void {
     $query = new class implements ActivityQueryUiContract, ModelBackedActivityQueryContract
     {
         public int $modelClassCalls = 0;
+
+        public string $activityModel = TestCustomActivity::class;
 
         public function paginate(array $filters): LengthAwarePaginator
         {
@@ -64,7 +69,7 @@ beforeEach(function (): void {
         {
             $this->modelClassCalls++;
 
-            return TestCustomActivity::class;
+            return $this->activityModel;
         }
 
         public function distinctValues(string $column, ?string $logName = null): array
@@ -106,4 +111,51 @@ it('uses pruning retention_days config when --days is omitted in custom mode', f
     expect(TestCustomActivity::query()->count())->toBe(1)
         ->and(TestCustomActivity::query()->first()?->description)->toBe('new')
         ->and($query->modelClassCalls)->toBe(1);
+});
+
+
+it('respects host soft deletes and exact scoped custom retention', function (): void {
+    config()->set('moontrail.activity_model', TestSoftDeletedCustomActivity::class);
+    app(ActivityQueryContract::class)->activityModel = TestSoftDeletedCustomActivity::class;
+
+    $create = static fn (array $attributes) => TestSoftDeletedCustomActivity::query()->create($attributes + [
+        'log_name' => 'custom', 'subject_type' => 'Article', 'event' => 'updated', 'created_at' => now()->subDays(10),
+    ]);
+    $old = $create([]);
+    $fresh = $create(['created_at' => now()->subDay()]);
+    $other = $create(['subject_type' => 'Other']);
+    $differentCase = $create(['subject_type' => 'article']);
+    $excluded = $create(['log_name' => 'excluded']);
+    $already = $create(['deleted_at' => now()->subDays(2)]);
+
+    $this->artisan('moontrail:prune', ['--activity-only' => true, '--model' => 'Article'])->assertSuccessful();
+    expect(TestSoftDeletedCustomActivity::withTrashed()->find($old->getKey())?->trashed())->toBeTrue()
+        ->and(TestSoftDeletedCustomActivity::query()->find($fresh->getKey()))->not->toBeNull()
+        ->and(TestSoftDeletedCustomActivity::query()->find($other->getKey()))->not->toBeNull()
+        ->and(TestSoftDeletedCustomActivity::query()->find($differentCase->getKey()))->not->toBeNull()
+        ->and(TestSoftDeletedCustomActivity::withoutGlobalScopes()->find($excluded->getKey())?->trashed())->toBeFalse()
+        ->and(TestSoftDeletedCustomActivity::withTrashed()->find($already->getKey())?->getRawOriginal('deleted_at'))->toBe($already->getRawOriginal('deleted_at'));
+    $deletedAt = TestSoftDeletedCustomActivity::onlyTrashed()->findOrFail($old->getKey())->getRawOriginal('deleted_at');
+    $this->artisan('moontrail:prune', ['--activity-only' => true, '--model' => 'Article'])->assertSuccessful();
+    expect(TestSoftDeletedCustomActivity::onlyTrashed()->findOrFail($old->getKey())->getRawOriginal('deleted_at'))->toBe($deletedAt)
+        ->and(TestSoftDeletedCustomActivity::onlyTrashed()->count())->toBe(2)
+        ->and(TestSoftDeletedCustomActivity::withoutGlobalScopes()->count())->toBe(6);
+});
+
+it('prunes unscoped custom age even with no physical subject_type column', function (): void {
+    Schema::create('alternate_custom_activity_logs', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('model_type');
+        $table->timestamp('created_at');
+    });
+    config()->set('moontrail.activity_model', TestAlternateCustomActivity::class);
+    app(ActivityQueryContract::class)->activityModel = TestAlternateCustomActivity::class;
+    $old = TestAlternateCustomActivity::query()->create(['model_type' => 'Article', 'created_at' => now()->subDays(10)]);
+    $fresh = TestAlternateCustomActivity::query()->create(['model_type' => 'Article', 'created_at' => now()->subDay()]);
+    expect($old->subject_type)->toBe('Article');
+    $this->artisan('moontrail:prune', ['--activity-only' => true, '--model' => 'Article'])->assertSuccessful();
+    expect(TestAlternateCustomActivity::query()->count())->toBe(2);
+    $this->artisan('moontrail:prune', ['--activity-only' => true])->assertSuccessful();
+    expect(TestAlternateCustomActivity::query()->find($old->getKey()))->toBeNull()
+        ->and(TestAlternateCustomActivity::query()->find($fresh->getKey()))->not->toBeNull();
 });

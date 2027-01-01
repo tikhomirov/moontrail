@@ -90,7 +90,10 @@ final class PruneMoonTrailCommand extends Command
         $query = $activityModel::query()->where('created_at', '<', $cutoff);
         $prototype = new $activityModel;
 
-        if (! $prototype->getConnection()->getSchemaBuilder()->hasColumns($prototype->getTable(), ['created_at', 'subject_type'])) {
+        $owned = in_array($prototype::class, [MoonTrailActivity::class, Activity::class], true);
+        $requiredColumns = $owned || $modelClass !== null ? ['created_at', 'subject_type'] : ['created_at'];
+
+        if (! $prototype->getConnection()->getSchemaBuilder()->hasColumns($prototype->getTable(), $requiredColumns)) {
             return 0;
         }
 
@@ -100,7 +103,7 @@ final class PruneMoonTrailCommand extends Command
 
         $count = 0;
 
-        if (in_array($prototype::class, [MoonTrailActivity::class, Activity::class], true)) {
+        if ($owned) {
             OwnedActivitySchema::assertReady($prototype);
             do {
                 $deleted = $this->pruneOwnedActivityBatch($query, $prototype);
@@ -109,7 +112,7 @@ final class PruneMoonTrailCommand extends Command
         } else {
             // Custom activity storage is host-owned, not package provenance.
             do {
-                $deleted = (clone $query)->limit(1000)->toBase()->delete();
+                $deleted = (clone $query)->limit(1000)->delete();
                 $count += $deleted;
             } while ($deleted > 0);
         }
